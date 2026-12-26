@@ -31,3 +31,14 @@ extern const uint32_t ga_fn_town_is_rozari;
 extern const uint32_t ga_fn_henge_is_monster;
 extern const uint32_t ga_fn_party_add;           /* (tests) PartyStatus::add(member) */
 extern const uint32_t ga_fn_party_outside_count; /* PartyStatus::getCarriageOutCount */
+extern const uint32_t ga_global_status;
+extern const uint32_t ga_pad;
+extern const uint32_t ga_input_permit_ptr;
+extern const uint32_t ga_global_fade;
+extern const uint32_t ga_fn_pad_edge;
+extern const uint32_t ga_fn_encount;
+extern const uint32_t ga_fn_is_encounted;
+extern const uint32_t ga_fn_player_locked;
+extern const uint32_t ga_fn_fade_done;
+extern const uint32_t ga_fn_go_next;
+extern const uint32_t ga_counter_info;

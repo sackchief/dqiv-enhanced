@@ -1,8 +1,10 @@
-# DQ IV Recomp
+# DQIV Enhanced
 
-A native PC version of the Nintendo DS **Dragon Quest IV** (*The Chapters of the Chosen*), made by statically recompiling the game's ARM9 and ARM7 machine code into C. It runs on a DS hardware layer taken from [DQIX Enhanced](https://github.com/sackchief/dqix-enhanced).
+**Dragon Quest IV: Chapters of the Chosen (Nintendo DS), as a native PC game.** Part of the **Dragon Quest Enhanced** series, with [DQIX Enhanced](https://github.com/sackchief/dqix-enhanced).
 
-The first goal is **party chat**, which was cut from the Western DS release, using the English lines from the mobile version.
+The game's ARM9 and ARM7 machine code is statically recompiled into C. It runs on a DS hardware layer taken from DQIX Enhanced.
+
+Its first feature is **party chat**, which was cut from the Western DS release. It uses the English lines from the mobile version.
 
 **No game content is in this project.** You build it from your own ROM. Everything made from the ROM goes into `build/`, which you must never share.
 
@@ -14,13 +16,13 @@ The first goal is **party chat**, which was cut from the Western DS release, usi
 | Recompiled | 9,490 ARM9 functions (main, ITCM, 38 overlays) and 946 ARM7 functions |
 | Plays | Title screen, New Game, name entry, the prologue, into the hero's village. Saving and loading work (DS save format). |
 | Window | Two screens: stacked, side by side, or one large and one small. Sharp scaling, full screen, keyboard, mouse touch, controller, sound, save states, screenshots, bug reports, menu bar on Windows. |
-| Party chat | Works (English), with the lines from your own Android `main.obb`. Choose **Talk** with no one in front of you. |
+| Party chat | Works (English), with the lines from your own Android `main.obb`. Press **B** while walking about, or choose **Talk** with no one in front of you. |
 
 ## Playing on Windows
 
 Double-click **`BUILD.bat`**. It asks for your ROM once, or takes the first `.nds` in a `rom` folder. It builds the game with the same MSYS2 tools as DQIX Enhanced, which it installs if they're missing. Then play **`game\dqiv.exe`**. F1 in the game lists the controls, and `game\settings.ini` keeps your choices.
 
-Controls: X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select, arrows = D-pad, and the mouse on the bottom screen is the stylus. Tab (hold) = fast, P = pause, F2 = layout, F9 = swap screens, F3 = window size, F11 = full screen, Ctrl+F5 / Ctrl+F7 = save / load state, F12 = screenshot, F10 = bug report.
+Controls: X = A, Z = B (party chat while walking), S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select, arrows = D-pad, and the mouse on the bottom screen is the stylus. Tab (hold) = fast, P = pause, F2 = layout, F9 = swap screens, F3 = window size, F11 = full screen, Ctrl+F5 / Ctrl+F7 = save / load state, F12 = screenshot, F10 = bug report.
 
 ## Saves
 
@@ -28,7 +30,7 @@ The game keeps its save in `game\dqiv.sav`, in the DS format (64 KB). A save fro
 
 ## Party chat
 
-In the Japanese DS game, choosing **Talk** with no one in front of you lets you hear what your companions think. The Western release cut it: Talk only says "There's no one there." Here it's back, in the game's own message window, chosen by the game's own rules (the chapter, the place, the story so far, who is walking with you, who you last spoke to, what you just picked up, the time of day).
+In the Japanese DS game, choosing **Talk** with no one in front of you lets you hear what your companions think. The Western release cut it: Talk only says "There's no one there." Here it's back. Press **B** while walking about (or choose Talk with no one in front of you), and a companion answers in the game's own message window, chosen by the game's own rules (the chapter, the place, the story so far, who is walking with you, who you last spoke to, what you just picked up, the time of day).
 
 The European card still has the rules (the chat tables) but not the English lines. Those come from the Android, iOS or Vita version, which you need to own:
 

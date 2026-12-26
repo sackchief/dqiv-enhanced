@@ -102,7 +102,7 @@ static void load_settings(void) {
 static void save_settings(void) {
     FILE* f = fopen(k_settings, "w");
     if (!f) return;
-    fprintf(f, "# DQ IV Recomp settings (written when the game closes)\n[screen]\n");
+    fprintf(f, "# DQIV Enhanced settings (written when the game closes)\n[screen]\n");
     fprintf(f, "layout = %s\nswap_screens = %d\nscreen_gap = %d\ninteger_scaling = %d\nfullscreen = %d\nwindow_width = %d\nwindow_height = %d\n",
             k_layouts[g_opt.layout], g_opt.swap, g_opt.gap, g_opt.integer, g_opt.fullscreen, g_opt.win_w, g_opt.win_h);
     fprintf(f, "\n[sound]\nvolume = %d\n\n[game]\npause_when_unfocused = %d\n", g_opt.volume, g_opt.pause_unfocused);
@@ -139,7 +139,7 @@ static void message(const char* fmt, ...) {
 
 static void update_title(void) {
     char t[256];
-    snprintf(t, sizeof t, "DQ IV Recomp %s%s%s%s%s", DQIV_VERSION, g_paused ? "  [paused]" : "", g_fast ? "  [fast]" : "",
+    snprintf(t, sizeof t, "DQIV Enhanced %s%s%s%s%s", DQIV_VERSION, g_paused ? "  [paused]" : "", g_fast ? "  [fast]" : "",
              g_msg[0] && SDL_GetTicks() < g_msg_until ? "  -  " : "", g_msg[0] && SDL_GetTicks() < g_msg_until ? g_msg : "");
     static char last[256];
     if (strcmp(t, last)) { strcpy(last, t); SDL_SetWindowTitle(g_win, t); }
@@ -263,10 +263,11 @@ static void save_state(void) { MKDIR("states"); snapshot_take(k_state); message(
 static void load_state(void) { snapshot_load(k_state, "states/before-load.state"); message("loading state..."); }
 
 static void show_help(void) {
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "DQ IV Recomp - controls",
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "DQIV Enhanced - controls",
         "DS buttons:  X = A   Z = B   S = X   A = Y   Q = L   W = R\n"
         "Enter = Start   Right Shift / Backspace = Select   arrows = D-pad\n"
-        "Mouse on the bottom screen = touch.  A controller works too.\n\n"
+        "Mouse on the bottom screen = touch.  A controller works too.\n"
+        "Party chat: B (Z) while walking about, or Talk with no one in front of you.\n\n"
         "Tab (hold) = fast   P = pause   F2 = layout   F9 = swap screens\n"
         "F3 = window size   F11 or Alt+Enter = full screen   - / = = volume\n"
         "Ctrl+F5 = save state   Ctrl+F7 = load state\n"
@@ -276,9 +277,9 @@ static void show_help(void) {
 
 static void about(void) {
     char t[512];
-    snprintf(t, sizeof t, "DQ IV Recomp %s (%s)\n\nThe Nintendo DS Dragon Quest IV, recompiled for PC from your own ROM.\n"
+    snprintf(t, sizeof t, "DQIV Enhanced %s (%s)\n\nThe Nintendo DS Dragon Quest IV, recompiled for PC from your own ROM.\n"
              "DS core from DQIX Enhanced. Function maps made with dsd (ds-decomp).\n\nGPL-3.0. No game content is included.", DQIV_VERSION, DQIV_VERSION_DATE);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "About DQ IV Recomp", t, g_win);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "About DQIV Enhanced", t, g_win);
 }
 
 static void set_layout(int l) { g_opt.layout = l; message("%s", k_layout_names[l]); }
@@ -535,7 +536,7 @@ void frontend_init(int argc, char** argv) {
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
         exit(1);
     }
-    g_win = SDL_CreateWindow("DQ IV Recomp", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, g_opt.win_w, g_opt.win_h,
+    g_win = SDL_CreateWindow("DQIV Enhanced", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, g_opt.win_w, g_opt.win_h,
                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!g_win) { fprintf(stderr, "SDL window: %s\n", SDL_GetError()); exit(1); }
     g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_ACCELERATED);

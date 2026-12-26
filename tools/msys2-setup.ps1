@@ -1,4 +1,4 @@
-# DQ IV Recomp: get the build tools (MSYS2) ready. Run by TEST.bat.
+# DQIV Enhanced: get the build tools (MSYS2) ready. Run by TEST.bat.
 #
 #   msys2-setup.ps1 -Out <file>
 #
@@ -172,7 +172,7 @@ function Ask-YesNo([string]$Text) {
     if ($env:DQIV_MSYS2_YES) { return $true }
     try {
         Add-Type -AssemblyName System.Windows.Forms
-        $r = [System.Windows.Forms.MessageBox]::Show($Text, 'DQ IV Recomp - build tools', 'YesNo', 'Question')
+        $r = [System.Windows.Forms.MessageBox]::Show($Text, 'DQIV Enhanced - build tools', 'YesNo', 'Question')
         return $r -eq 'Yes'
     } catch { return $false }
 }

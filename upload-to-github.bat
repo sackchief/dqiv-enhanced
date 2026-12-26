@@ -1,5 +1,5 @@
 @echo off
-rem Uploads this project to your GitHub repo sackchief/dqiv-recomp.
+rem Uploads this project to your GitHub repo sackchief/dqiv-enhanced.
 rem   - installs Git for Windows and the GitHub command line tool if needed (winget)
 rem   - rebuilds this folder's history from history.bundle (anonymous: dqiv-recomp)
 rem   - asks you to sign in to GitHub in your browser (first time only)
@@ -9,7 +9,7 @@ rem Run it again after an update to upload the new history.
 setlocal
 cd /d "%~dp0"
 set OWNER=sackchief
-set REPO=dqiv-recomp
+set REPO=dqiv-enhanced
 set GIT=C:\Program Files\Git\cmd\git.exe
 set GH=C:\Program Files\GitHub CLI\gh.exe
 

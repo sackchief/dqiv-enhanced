@@ -1,4 +1,4 @@
-/* DQ IV PC runtime: shared state for the emulated DS hardware (both CPUs). */
+/* DQIV Enhanced runtime: shared state for the emulated DS hardware (both CPUs). */
 #pragma once
 #include <stdint.h>
 #include <stddef.h>

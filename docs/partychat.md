@@ -35,6 +35,23 @@ What was found in the European ROM (YIVP), and what `runtime/partychat.c` does w
    - At start `partychat_init` puts them after the end of the ROM, in memory only.
    - `wrap_fs_open_file` (FS_OpenFile, main `020610e4`) opens the Japanese file of the same name when the game asks for `data/MESS/<lang>/b05NNNNN.mpt`, then points the file at the English data.
 
+## B while walking about
+
+`wrap_field_control` (window::NormalControl::execute, main `02029b5c`, the control that takes Y for the map and X for the menu) asks for the party chat phase (0x100) when B is pressed. That is the phase the Talk command uses.
+
+It only does so when the game would take a button itself: no part changing, no battle starting, the player not locked, no message open, the phase allowed, the fade done. It also checks that the same control ran on the frame before, so the B that closes a menu doesn't start a chat.
+
+## Text fixes
+
+`tools/extract_partychat.py` puts the mobile text right for the DS, following scbroede's list (github.com/scbroede/dq4-partychat-patcher). It changes:
+
+- the dash and quote marks;
+- `\r` line breaks to `\n`;
+- the voice code `@c0@` to `@c1@`/`@c2@`/`@c3@` by speaker;
+- five lines that lost their speaker's name, and Hoffman to Hank Hoffman.
+
+The index offsets and lengths are written again.
+
 ## Record format (44 bytes, after a 4-byte header)
 
 | Offset | Size | |
@@ -47,7 +64,7 @@ What was found in the European ROM (YIVP), and what `runtime/partychat.c` does w
 | 24 | 2 | floor |
 | 26 | 2 | "document": the number of messages; 11-999 a question (messages, yes, no); 1000+ a member who adds more |
 | 28 | 1 × 2 | the person last spoken to (0xFF: anyone) |
-| 30 | 1 × 3 | conditions 1-3 (1/2 story flag set/clear, 3/4 and 5/6 the other two flag sets, 7/8 item, 9 leader, 10/11 hero male/female, 12 last exit, 13/14 day counters, 15-17 Staff of Transform, 18 last item) |
+| 30 | 1 × 3 | conditions 1-3 (1/2 story flag set/clear, 3/4 and 5/6 the other two flag sets, 7/8 item, 9 leader, 10/11 hero male/female, 12 last exit, 13/14 day counters (g_CommonCounterInfo +8, entries 2 and 3: 5 minus the counter), 15-17 Staff of Transform, 18 last item) |
 | 33 | 1 | the member who says it |
 | 34 | 1 | bits 0-2 time of day; bits 3-5 the hero's state |
 | 35-39 | 1 × 5 | the members' required states, 3 bits each |
@@ -70,6 +87,6 @@ They are all in `games/dqiv/eur/addrs.txt` and `wrap.txt`, each found in the cod
 `DQIV_PCLOG=1` logs each choice. `DQIV_PCFORCE=<message>` shows one message.
 
 Not done yet:
-- the day counters (conditions 13 and 14, 10 lines);
-- the text fixes;
+
+- voice blips: the European game plays none during party chat. The lines now carry the speaker's voice (@c1@ to @c3@), but the game ignores it. scbroede's patcher changes the game's code so that it uses them;
 - a real playthrough.

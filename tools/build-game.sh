@@ -85,13 +85,13 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "DQ IV Recomp (github.com/sackchief/dqiv-recomp)"
+      VALUE "CompanyName", "DQIV Enhanced (github.com/sackchief/dqiv-enhanced)"
       VALUE "FileDescription", "Dragon Quest IV"
       VALUE "FileVersion", "$ver"
       VALUE "InternalName", "dqiv"
-      VALUE "LegalCopyright", "DQ IV Recomp contributors. Dragon Quest IV: Square Enix."
+      VALUE "LegalCopyright", "DQIV Enhanced contributors. Dragon Quest IV: Square Enix."
       VALUE "OriginalFilename", "dqiv.exe"
-      VALUE "ProductName", "DQ IV Recomp"
+      VALUE "ProductName", "DQIV Enhanced"
       VALUE "ProductVersion", "$ver"
       VALUE "Comments", "Built on this PC from the player's own copy of the game."
     END

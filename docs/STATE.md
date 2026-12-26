@@ -1,5 +1,7 @@
 # Where the project stands
 
+The project is **DQIV Enhanced**, part of the owner's **Dragon Quest Enhanced** series (with DQIX Enhanced). Its GitHub repo is `dqiv-enhanced` (upload-to-github.bat). The commit author stays `dqiv-recomp`, as DQIX's stays `dqix-recomp`.
+
 Current version: **v0.1-nightly1** (branch `main`). There is no stable version yet.
 
 ## Stable and nightly (as in DQIX Enhanced)
@@ -29,6 +31,6 @@ The README's design rules are fixed: two DS screens, never merged; the game's ow
 
 1. The window: your DQIX SDL frontend with its screen layouts, controls, sound, settings.ini and crash log: done (v0.1-nightly2/3).
 2. A scripted route from New Game to the first town, recorded as the second baseline: done (tests/new_game.sh).
-3. Party chat, with lines read from the player's own Android `main.obb`: done in v0.1-nightly4 (runtime/partychat.c, docs/partychat.md). Still to do: the two day-counter conditions (10 lines), scbroede's text fixes, and checking it over a real playthrough.
+3. Party chat, with lines read from the player's own Android `main.obb`: done in v0.1-nightly4 (runtime/partychat.c, docs/partychat.md). B while walking starts it too (v0.1-nightly5), the day counters and the text fixes are in. Still to do: voice blips (the game ignores the lines' voice codes), and more play.
 4. A one-click Windows build (`BUILD.bat`): done.
 5. The USA ROM.

@@ -1,4 +1,4 @@
-/* DQ IV PC runtime entry point: load the ROM, set up the machine the way the
+/* DQIV Enhanced runtime entry point: load the ROM, set up the machine the way the
  * DS firmware leaves it, and run the recompiled game on both CPUs. */
 #include "saveslots.h"
 #include <stdlib.h>

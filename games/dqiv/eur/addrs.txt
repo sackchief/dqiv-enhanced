@@ -28,3 +28,16 @@ fn_town_is_rozari       0213a998   # (ARM) ov000 TownStageManager::isRozariStage
 fn_henge_is_monster     02039658   # HengeNoTsueManager::isMonster (ARM)
 fn_party_add            0200ea3d   # PartyStatus::add(member) (party chat tests only)
 fn_party_outside_count  0200f64d   # PartyStatus::getCarriageOutCount
+
+# Walking about (B: party chat)
+global_status           020c768c   # g_Global: +0x24 a part is changing
+pad                     02116d40   # dss::g_Pad
+input_permit_ptr        020edbb4   # InputControl::permit_ (pointer to the allowed phases)
+global_fade             020c7678   # g_GlobalFade
+fn_pad_edge             0207f280   # Pad::edge (buttons pressed this frame) (ARM)
+fn_encount              0200a6c9   # Encount::getSingleton
+fn_is_encounted         0200a99d   # Encount::isEncounted
+fn_player_locked        02029348   # InputControl::isPlayerLock (ARM)
+fn_fade_done            0200bef9   # GlobalFade::isFadeEnd
+fn_go_next              02029414   # InputControl::goNext(phase) (ARM)
+counter_info            020ef9ac   # cmn::g_CommonCounterInfo: +8 day counters (16 bytes, one less each night)

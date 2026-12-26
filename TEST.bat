@@ -1,11 +1,11 @@
 @echo off
-rem DQ IV Recomp: test where the game is at. Double-click this.
+rem DQIV Enhanced: test where the game is at. Double-click this.
 rem Builds the game from your own ROM (headless: no window yet), checks the
 rem title-screen baseline, and opens a picture of the first 3000 frames.
 rem Uses the same MSYS2 build tools as DQIX Enhanced (installs them if missing).
 setlocal
 cd /d "%~dp0"
-title DQ IV Recomp - test
+title DQIV Enhanced - test
 
 set "ROM="
 for %%f in ("%~dp0rom\*.nds") do if not defined ROM set "ROM=%%~ff"

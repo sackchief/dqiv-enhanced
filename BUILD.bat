@@ -1,10 +1,10 @@
 @echo off
-rem DQ IV Recomp: turns your own Dragon Quest IV DS ROM into the PC game. Double-click this.
+rem DQIV Enhanced: turns your own Dragon Quest IV DS ROM into the PC game. Double-click this.
 rem The first time it gets the free MSYS2 build tools if they're missing (DQIX Enhanced's
 rem are used if you have them). The result goes in the "game" folder next to this file.
 setlocal
 cd /d "%~dp0"
-title DQ IV Recomp - build
+title DQIV Enhanced - build
 
 set "ROM="
 for %%f in ("%~dp0rom\*.nds") do if not defined ROM set "ROM=%%~ff"

@@ -260,7 +260,8 @@ static int condition(Cpu* c, uint32_t self, int kind, uint32_t value) {
     case 10: return mem_read8(member(c, 0) + 0x50) == 0;
     case 11: return mem_read8(member(c, 0) + 0x50) == 1;
     case 12: return mem_read32(self + PT_EXIT) == value;
-    case 13: case 14: return 0;                      /* day counters (5 lines each): not found yet */
+    case 13: return 5 - (int)mem_read8(ga_counter_info + 8 + 2) == (int)value;   /* days left on counters 2 and 3 */
+    case 14: return 5 - (int)mem_read8(ga_counter_info + 8 + 3) == (int)value;
     case 15: return transformed(c);
     case 16: case 17: return !transformed(c);
     case 18: return mem_read32(self + PT_ITEM) == value;
@@ -418,4 +419,38 @@ logged:
                 (int)mem_read32(self + PT_OBJECT), k, mem_read32(MSG(mem_read32(self + PT_CHOSEN), M_MESSAGE)), mem_read32(MSG(mem_read32(self + PT_CHOSEN), M_COUNT)));
 out:
     memcpy(c->r, save, sizeof save);
+}
+
+/* ---- B while walking about: party chat ------------------------------------------------ */
+
+/* window::NormalControl::execute(this) runs every frame you can walk. Before the game looks at
+ * Y (map) and X (menu), B there now asks for the party chat phase, the one the Talk command
+ * uses when no one is in front of you. Only when the game would take a button itself (no part
+ * changing, no battle starting, the player free, no message open) and only when it also ran on
+ * the frame before: the B that closes a menu or a message doesn't start a chat. */
+#define PHASE_PARTY_TALK 0x100u
+#define PAD_B 0x2u
+void wrap_field_control_orig(Cpu* c);
+void wrap_field_control(Cpu* c) {
+    static uint64_t last;
+    int walking = last + 1 == g_frame;
+    last = g_frame;
+    if (g_pc_on && walking) {
+        uint32_t self = c->r[0];
+        uint32_t save[16]; memcpy(save, c->r, sizeof save);
+        int go = mem_read32(ga_global_status + 0x24) == 0
+              && !call(c, ga_fn_is_encounted, call(c, ga_fn_encount, 0, 0, 0), 0, 0)
+              && !call(c, ga_fn_player_locked, self, 0, 0)
+              && mem_read32(self + 8) != 1
+              && (call(c, ga_fn_pad_edge, ga_pad, 0, 0) & PAD_B)
+              && (mem_read32(mem_read32(ga_input_permit_ptr)) & PHASE_PARTY_TALK)
+              && call(c, ga_fn_fade_done, ga_global_fade, 0, 0);
+        if (go) {
+            call(c, ga_fn_go_next, self, PHASE_PARTY_TALK, 0);
+            memcpy(c->r, save, sizeof save);
+            return;
+        }
+        memcpy(c->r, save, sizeof save);
+    }
+    wrap_field_control_orig(c);
 }

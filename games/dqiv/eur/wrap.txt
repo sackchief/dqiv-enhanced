@@ -11,3 +11,8 @@ main 02037520 party_talk_message
 # the European card; runtime/partychat.c serves them from the player's own
 # Android data (main.obb) when the game asks for data/MESS/<lang>/b05*.mpt.
 main 020610e4 fs_open_file
+
+# window::NormalControl::execute(this): walking about (towns, dungeons, the world map),
+# where Y opens the map and X the menu. Watched by runtime/partychat.c: B there starts
+# party chat (the game's own party chat phase, as the Talk command does with no one there).
+main 02029b5c field_control
