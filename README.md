@@ -12,7 +12,7 @@ Its first feature is **party chat**, which was cut from the Western DS release. 
 
 | | |
 |---|---|
-| ROM versions | European (`YIVP`, sha1 `a9842d8d…`). USA is still to do. |
+| ROM versions | European only (`YIVP`, sha1 `a9842d8d…`), by choice: its five languages and party chat are what the project is built around. USA saves load in it. |
 | Recompiled | 9,490 ARM9 functions (main, ITCM, 38 overlays) and 946 ARM7 functions |
 | Plays | Title screen, New Game, name entry, the prologue, into the hero's village. Saving and loading work (DS save format). |
 | Window | Two screens: stacked, side by side, or one large and one small. Sharp scaling, full screen, keyboard, mouse touch, controller, sound, save states, screenshots, bug reports, menu bar on Windows. |

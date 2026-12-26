@@ -16,7 +16,7 @@ $UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DQIV-
 # ---------------------------------------------------------------- checks (no window needed)
 
 # Which ROM is this? Returns @{ Ok; Warn; Text }. Any readable file can be
-# tried: the USA and European versions work, the others get a warning.
+# tried: the European version works (DQIV Enhanced is European only), the others get a warning.
 # A ROM inside a .zip works too (Find-ZipRom, Expand-ZipRom: rom-unzip.ps1).
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'rom-unzip.ps1') -Load
 
@@ -42,7 +42,7 @@ function Test-Rom([string]$Path) {
 function Test-RomCode([string]$code) {
     switch ($code) {
         'YIVP' { return @{ Ok = $true; Warn = $false; Text = 'Dragon Quest IV (Europe). English, French, German, Italian or Spanish: the game asks.' } }
-        'YIVE' { return @{ Ok = $true; Warn = $true; Text = "Dragon Quest IV (USA). Not supported yet: only the European version builds for now. It's coming." } }
+        'YIVE' { return @{ Ok = $true; Warn = $true; Text = "Dragon Quest IV (USA). DQIV Enhanced is made for the European version (English, French, German, Spanish, Italian): this one won't build. A USA save works in the European game." } }
         default { return @{ Ok = $true; Warn = $true; Text = "This doesn't look like the European Dragon Quest IV (game code '$code'). It will most likely not build." } }
     }
 }

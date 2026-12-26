@@ -1,4 +1,4 @@
-DQIV Enhanced (formerly DQ IV Recomp), part of the Dragon Quest Enhanced series. Work in progress towards the first playable version. Built from your own European DQ IV ROM with BUILD.bat.
+DQIV Enhanced (formerly DQ IV Recomp), part of the Dragon Quest Enhanced series. Work in progress towards the first playable version. Built from your own European DQ IV ROM with BUILD.bat (DQIV Enhanced is European only; USA saves load in it).
 
 - Playable from the title screen through New Game and the prologue into the hero's village. Saving and loading work.
 - The window: the two DS screens stacked, side by side, or one large and one small; sharp scaling; full screen; keyboard, mouse touch and controller; sound; save states; screenshots; bug reports; a menu bar.

@@ -14,7 +14,7 @@ VER=""
 for f in games/dqiv/*/rom.sha1; do
     if [ "$(cut -d' ' -f1 "$f")" = "$SUM" ]; then VER=$(basename "$(dirname "$f")"); fi
 done
-[ -n "$VER" ] || { echo "This ROM isn't a version the project knows (sha1 $SUM). It needs a clean, unpatched dump of:"; cut -d' ' -f3- games/dqiv/*/rom.sha1; exit 1; }
+[ -n "$VER" ] || { echo "This ROM isn't a version the project knows (sha1 $SUM). DQIV Enhanced is made for the European DQ IV only (the USA one won't build; a USA save works in the European game). It needs a clean, unpatched dump of:"; cut -d' ' -f3- games/dqiv/*/rom.sha1; exit 1; }
 echo "== ROM: $VER"
 mkdir -p build
 cmp -s "$ROM" build/dqiv.nds 2>/dev/null || cp "$ROM" build/dqiv.nds

@@ -1,6 +1,6 @@
 # Where the project stands
 
-The project is **DQIV Enhanced**, part of the owner's **Dragon Quest Enhanced** series (with DQIX Enhanced). Its GitHub repo is `dqiv-enhanced` (upload-to-github.bat). The commit author stays `dqiv-recomp`, as DQIX's stays `dqix-recomp`.
+The project is **DQIV Enhanced**, for the European ROM only (the owner's decision), part of the owner's **Dragon Quest Enhanced** series (with DQIX Enhanced). Its GitHub repo is `dqiv-enhanced` (upload-to-github.bat). The commit author stays `dqiv-recomp`, as DQIX's stays `dqix-recomp`.
 
 Current version: **v0.1-nightly1** (branch `main`). There is no stable version yet.
 
@@ -33,7 +33,7 @@ The README's design rules are fixed: two DS screens, never merged; the game's ow
 2. A scripted route from New Game to the first town, recorded as the second baseline: done (tests/new_game.sh).
 3. Party chat, with lines read from the player's own Android `main.obb`: done in v0.1-nightly4 (runtime/partychat.c, docs/partychat.md). B while walking starts it too (v0.1-nightly5), the day counters and the text fixes are in. Voice blips are in too (nightly6). Still to do: more play.
 4. A one-click Windows build (`BUILD.bat`): done.
-5. The USA ROM.
+5. ~~The USA ROM.~~ Decided against (2026-12-26): DQIV Enhanced is European only. USA saves load in it.
 6. From DQIX Enhanced (v0.1-nightly7):
    - Done: the controls window (controls.c, winui.c), save slots (saveslots.c), reset, the volume window, the fast forward toggle, the OpenGL presentation with the DS Lite screen (gl_render.c), the updater (update.c, tools/update), the setup window (tools/setup-wizard.ps1), the release zip (tools/make-release.py), and bug reports with replays (tools/replay-report.sh, tests/report_replay.sh).
    - Not yet: **Enhanced mode**. DQ IV never shows its 3D directly. Every frame it draws the 3D, display capture copies the picture into VRAM bank C or D (DISPCAPCNT c032/c033_0010: the whole 2D+3D picture, 256x192), and the screens show those copies (engine A in VRAM display mode, engine B a bitmap BG). gl_render.c sharpens only 3D shown directly, so here everything 3D is black (frontend_sdl.c: k_enhanced_ready = 0). It needs the capture made in OpenGL at the 3D's resolution, kept per bank, and drawn wherever that bank is shown.
