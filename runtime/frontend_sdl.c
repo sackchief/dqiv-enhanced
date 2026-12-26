@@ -125,6 +125,11 @@ static int g_paused, g_fast, g_quit, g_focused = 1;
 static char g_msg[160];
 static uint32_t g_msg_until;
 static SDL_Rect g_dst[2];            /* where the top / bottom screen are drawn in the window */
+/* A tap shorter than a frame would be lost (the keyboard and mouse are read once a frame):
+ * each press is kept for at least this many frames. */
+#define MIN_PRESS 3
+static uint8_t g_key_hold[B_COUNT];
+static int g_tap_frames, g_tap_x, g_tap_y;
 
 static void message(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt); vsnprintf(g_msg, sizeof g_msg, fmt, ap); va_end(ap);
@@ -186,6 +191,36 @@ static void place(int ww, int wh) {
         g_dst[i] = (SDL_Rect){ ox + (int)(r[i].x * s), oy + (int)(r[i].y * s), (int)(r[i].w * s + 0.5f), (int)(r[i].h * s + 0.5f) };
 }
 
+#ifdef _WIN32
+static HMENU g_menu;
+static HWND g_hwnd;
+#endif
+
+/* Make the picture area w x h. On Windows the menu bar takes its height from the picture, so the
+ * window is made that much taller (else the picture shrank by the menu's height, below 2x). */
+static void set_client_size(int w, int h) {
+    SDL_SetWindowSize(g_win, w, h);
+#ifdef _WIN32
+    if (g_hwnd && g_menu && !g_opt.fullscreen) {
+        RECT rc; GetClientRect(g_hwnd, &rc);
+        int lost = h - (int)(rc.bottom - rc.top);
+        if (lost > 0 && lost < 200) { RECT wr; GetWindowRect(g_hwnd, &wr); SetWindowPos(g_hwnd, NULL, 0, 0, wr.right - wr.left, wr.bottom - wr.top + lost, SWP_NOMOVE | SWP_NOZORDER); }
+    }
+#endif
+}
+
+/* At start: a window a little short of a whole-number size (as saved by older versions, which
+ * lost the menu bar's height) grows to it, so the picture is sharp and as big as meant. */
+static void snap_window(void) {
+    int cw, ch; SDL_Rect r[2]; canvas(&cw, &ch, r, 2);
+    int w = g_opt.win_w, h = g_opt.win_h;
+    int s = w / cw < h / ch ? w / cw : h / ch;
+    int n = s + 1;
+    if (cw * n * 10 <= w * 11 && ch * n * 10 <= h * 11) { w = w > cw * n ? w : cw * n; h = h > ch * n ? h : ch * n; }
+    g_opt.win_w = w; g_opt.win_h = h;
+    set_client_size(w, h);
+}
+
 static void window_size_step(void) {
     int cw, ch; SDL_Rect r[2]; canvas(&cw, &ch, r, 2);
     int ww, wh; SDL_GetWindowSize(g_win, &ww, &wh);
@@ -193,7 +228,7 @@ static void window_size_step(void) {
     SDL_DisplayMode dm; SDL_GetDesktopDisplayMode(SDL_GetWindowDisplayIndex(g_win), &dm);
     int next = cur + 1;
     if (cw * next > dm.w * 9 / 10 || ch * next > dm.h * 9 / 10) next = 1;
-    SDL_SetWindowSize(g_win, cw * next, ch * next);
+    set_client_size(cw * next, ch * next);
     message("window %dx", next);
 }
 
@@ -253,8 +288,7 @@ static void volume_step(int d) { g_opt.volume += d; if (g_opt.volume < 0) g_opt.
 enum { M_SAVE = 100, M_LOAD, M_PAUSE, M_RESET_UNUSED, M_QUIT, M_LAY0 = 120, M_SWAP = 130, M_GAP, M_INTEGER, M_WINSIZE, M_FULL,
        M_VOLUP = 150, M_VOLDOWN, M_MUTE, M_PAUSEUNF = 160, M_SHOT = 170, M_HELP = 180, M_REPORT, M_ABOUT, M_FOLDER };
 #ifdef _WIN32
-static HMENU g_menu, g_menu_screen, g_menu_game;
-static HWND g_hwnd;
+static HMENU g_menu_screen, g_menu_game;
 static void menu_build(void) {
     SDL_SysWMinfo wi; SDL_VERSION(&wi.version);
     if (!SDL_GetWindowWMInfo(g_win, &wi)) return;
@@ -306,7 +340,7 @@ static void menu_checks(void) {
     CheckMenuItem(g_menu_game, M_PAUSE, g_paused ? MF_CHECKED : MF_UNCHECKED);
     CheckMenuItem(g_menu_game, M_PAUSEUNF, g_opt.pause_unfocused ? MF_CHECKED : MF_UNCHECKED);
     if (g_opt.fullscreen) { if (GetMenu(g_hwnd)) SetMenu(g_hwnd, NULL); }    /* (no menu bar in full screen) */
-    else if (!GetMenu(g_hwnd)) SetMenu(g_hwnd, g_menu);
+    else if (!GetMenu(g_hwnd)) { SetMenu(g_hwnd, g_menu); set_client_size(g_opt.win_w, g_opt.win_h); }
 }
 static void open_folder(void) { char d[MAX_PATH]; GetCurrentDirectoryA(MAX_PATH, d); ShellExecuteA(NULL, "open", d, NULL, NULL, SW_SHOWNORMAL); }
 #else
@@ -366,23 +400,29 @@ static int is_game_key(SDL_Scancode s) {
     return 0;
 }
 
+/* window coordinates -> a point on the bottom screen (0: not on it) */
+static int to_touch(int x, int y, int* tx, int* ty) {
+    const SDL_Rect* r = &g_dst[1];
+    if (r->w <= 0 || r->h <= 0) return 0;
+    if (x < r->x || y < r->y || x >= r->x + r->w || y >= r->y + r->h) return 0;
+    *tx = (x - r->x) * 256 / r->w; *ty = (y - r->y) * 192 / r->h;
+    return 1;
+}
+
 static void touch_from_mouse(void) {
     int x, y; uint32_t b = SDL_GetMouseState(&x, &y);
     g_fe_touch = 0;
-    if (!(b & SDL_BUTTON_LMASK)) return;
-    const SDL_Rect* r = &g_dst[1];
-    if (r->w <= 0 || r->h <= 0) return;
-    if (x < r->x || y < r->y || x >= r->x + r->w || y >= r->y + r->h) return;
-    g_fe_touch = 1;
-    g_fe_tx = (x - r->x) * 256 / r->w;
-    g_fe_ty = (y - r->y) * 192 / r->h;
+    if ((b & SDL_BUTTON_LMASK) && to_touch(x, y, &g_fe_tx, &g_fe_ty)) { g_fe_touch = 1; g_tap_frames = 0; return; }
+    if (g_tap_frames > 0) { g_tap_frames--; g_fe_touch = 1; g_fe_tx = g_tap_x; g_fe_ty = g_tap_y; }   /* a quick click */
 }
 
 static void read_input(void) {
     const uint8_t* ks = SDL_GetKeyboardState(NULL);
     uint16_t keys = 0;
-    for (int i = 0; i < B_COUNT; i++)
+    for (int i = 0; i < B_COUNT; i++) {
         if ((g_key[i][0] && ks[g_key[i][0]]) || (g_key[i][1] && ks[g_key[i][1]])) keys |= (uint16_t)(1u << i);
+        if (g_key_hold[i]) { keys |= (uint16_t)(1u << i); g_key_hold[i]--; }
+    }
     g_fe_stick_keys = 0; g_fe_stick_x = g_fe_stick_y = 0;
     if (g_pad) {
         for (int i = 0; i < B_COUNT; i++) if (SDL_GameControllerGetButton(g_pad, k_pad[i])) keys |= (uint16_t)(1u << i);
@@ -407,7 +447,15 @@ static void pump_events(void) {
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT: g_quit = 1; break;
-        case SDL_KEYDOWN: if (!e.key.repeat && !is_game_key(e.key.keysym.scancode)) key_command(e.key.keysym); break;
+        case SDL_KEYDOWN:
+            if (e.key.repeat) break;
+            if (!is_game_key(e.key.keysym.scancode)) { key_command(e.key.keysym); break; }
+            for (int i = 0; i < B_COUNT; i++)
+                if (g_key[i][0] == e.key.keysym.scancode || (g_key[i][1] && g_key[i][1] == e.key.keysym.scancode)) g_key_hold[i] = MIN_PRESS;
+            break;
+        case SDL_MOUSEBUTTONDOWN:
+            if (e.button.button == SDL_BUTTON_LEFT && to_touch(e.button.x, e.button.y, &g_tap_x, &g_tap_y)) g_tap_frames = MIN_PRESS;
+            break;
         case SDL_CONTROLLERDEVICEADDED: if (!g_pad) { g_pad = SDL_GameControllerOpen(e.cdevice.which); if (g_pad) message("controller: %s", SDL_GameControllerName(g_pad)); } break;
         case SDL_CONTROLLERDEVICEREMOVED:
             if (g_pad && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad)) == e.cdevice.which) { SDL_GameControllerClose(g_pad); g_pad = NULL; message("controller disconnected"); }
@@ -504,6 +552,7 @@ void frontend_init(int argc, char** argv) {
     for (int i = 0; i < SDL_NumJoysticks() && !g_pad; i++) if (SDL_IsGameController(i)) g_pad = SDL_GameControllerOpen(i);
     atexit(frontend_shutdown);                    /* (the save and settings.ini also on any other way out) */
     menu_build();
+    snap_window();
     if (g_opt.fullscreen) set_fullscreen(1);
     update_title();
     SDL_RendererInfo ri; SDL_GetRendererInfo(g_ren, &ri);
