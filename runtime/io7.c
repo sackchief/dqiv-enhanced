@@ -287,6 +287,8 @@ static uint8_t spi_xfer(int dev, uint8_t in, int first) {
         g_spi_pos++;
         if (in & 0x80) {
             g_tsc_cmd = in;
+            { static int lg = -1, n; if (lg < 0) lg = getenv("DQIV_TSCLOG") != NULL; extern uint64_t g_frame;
+              if (lg && n++ < 20) fprintf(stderr, "tsc f%llu cmd %02x\n", (unsigned long long)g_frame, in); }
             int ch = (in >> 4) & 7;
             g_tsc_val = input_touch_adc(ch);
             g_spi_pos = 0;

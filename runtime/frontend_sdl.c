@@ -50,13 +50,22 @@ static const char* const k_layouts[LAY_COUNT] = { "stacked", "side_by_side", "la
 static const char* const k_layout_names[LAY_COUNT] = { "Stacked", "Side by side", "Top screen large", "Bottom screen large" };
 
 static struct {
-    int layout, swap, gap, integer, fullscreen, win_w, win_h, volume, pause_unfocused, fast_hold, mute, check_updates;
-} g_opt = { LAY_STACKED, 0, 0, 1, 0, 512, 768, 100, 0, 0, 0, 1 };
+    int layout, swap, gap, integer, fullscreen, win_w, win_h, volume, pause_unfocused, fast_hold, mute, check_updates, corner;
+} g_opt = { LAY_STACKED, 0, 0, 1, 0, 512, 768, 100, 0, 0, 0, 1, 0 };
+/* One screen large: where the small one sits, beside it (never over it) */
+enum { CORNER_TL, CORNER_TR, CORNER_BL, CORNER_BR, CORNER_COUNT };
+static const char* const k_corners[CORNER_COUNT] = { "top_left", "top_right", "bottom_left", "bottom_right" };
+static const char* const k_corner_names[CORNER_COUNT] = { "top left", "top right", "bottom left", "bottom right" };
 
 enum { B_A, B_B, B_SELECT, B_START, B_RIGHT, B_LEFT, B_UP, B_DOWN, B_R, B_L, B_X, B_Y, B_COUNT };   /* the DS's key bits */
 /* Keys and controller buttons: controls.c (controls.ini; Game > Controls on Windows). */
 
 static int g_classic = 1, g_res3d, g_smooth, g_lcd, g_fast_badge = 1;   /* graphics (settings.ini) */
+/* The DS Lite screen (F6), from DQIX Enhanced: its colours, its pixel grid (the stripes of a real
+ * DS Lite's panel, from macro photographs: from 3x), its motion blur and its backlight level. */
+static int g_lcd_color = 1, g_lcd_grid = 1, g_lcd_ghost = 1, g_lcd_backlight = 3, g_lcd_test;
+static const float k_backlight[5] = { 0, 0.36f, 0.56f, 0.78f, 1.0f };
+static const char* const k_backlight_names[5] = { "", "low", "medium", "high", "max" };
 static const char* const k_settings = "settings.ini";
 
 static void trim(char* s) {
@@ -79,6 +88,7 @@ static void load_settings(void) {
         else if (!strcmp(key, "screen_gap")) g_opt.gap = atoi(val) != 0;
         else if (!strcmp(key, "integer_scaling")) g_opt.integer = atoi(val) != 0;
         else if (!strcmp(key, "fullscreen")) g_opt.fullscreen = atoi(val) != 0;
+        else if (!strcmp(key, "small_screen")) { for (int i = 0; i < CORNER_COUNT; i++) if (!strcmp(val, k_corners[i])) g_opt.corner = i; }
         else if (!strcmp(key, "window_width")) g_opt.win_w = atoi(val);
         else if (!strcmp(key, "window_height")) g_opt.win_h = atoi(val);
         else if (!strcmp(key, "volume")) g_opt.volume = atoi(val);
@@ -89,6 +99,10 @@ static void load_settings(void) {
         else if (!strcmp(key, "resolution_3d")) g_res3d = !strcmp(val, "auto") ? 0 : atoi(val);
         else if (!strcmp(key, "smooth_textures")) g_smooth = atoi(val) != 0;
         else if (!strcmp(key, "dslite_screen")) g_lcd = atoi(val) != 0;
+        else if (!strcmp(key, "dslite_colours")) g_lcd_color = atoi(val) != 0;
+        else if (!strcmp(key, "dslite_pixel_grid")) g_lcd_grid = atoi(val) != 0;
+        else if (!strcmp(key, "dslite_motion_blur")) g_lcd_ghost = atoi(val) != 0;
+        else if (!strcmp(key, "dslite_backlight")) { int b = atoi(val); if (b >= 1 && b <= 4) g_lcd_backlight = b; }
         else if (!strcmp(key, "fast_forward_sign")) g_fast_badge = atoi(val) != 0;
         else if (!strcmp(key, "fast_forward")) g_opt.fast_hold = !strcmp(val, "hold");
     }
@@ -103,11 +117,14 @@ static void save_settings(void) {
     FILE* f = fopen(k_settings, "w");
     if (!f) return;
     fprintf(f, "# DQIV Enhanced settings (written when the game closes)\n[screen]\n");
+    fprintf(f, "# one screen large: where the small one sits (top_left, top_right, bottom_left, bottom_right)\nsmall_screen = %s\n", k_corners[g_opt.corner]);
     fprintf(f, "layout = %s\nswap_screens = %d\nscreen_gap = %d\ninteger_scaling = %d\nfullscreen = %d\nwindow_width = %d\nwindow_height = %d\n",
             k_layouts[g_opt.layout], g_opt.swap, g_opt.gap, g_opt.integer, g_opt.fullscreen, g_opt.win_w, g_opt.win_h);
     fprintf(f, "\n[graphics]\n# classic: as the DS draws it; enhanced: the 3D on the graphics card, sharper (F5)\ngraphics = %s\n", g_classic ? "classic" : "enhanced");
     if (g_res3d) fprintf(f, "resolution_3d = %d\n", g_res3d); else fprintf(f, "resolution_3d = auto\n");
     fprintf(f, "smooth_textures = %d\ndslite_screen = %d\nfast_forward_sign = %d\n", g_smooth, g_lcd, g_fast_badge);
+    fprintf(f, "# the DS Lite screen's parts: colours, pixel grid (from 3x), motion blur; backlight 1 low .. 4 max\n");
+    fprintf(f, "dslite_colours = %d\ndslite_pixel_grid = %d\ndslite_motion_blur = %d\ndslite_backlight = %d\n", g_lcd_color, g_lcd_grid, g_lcd_ghost, g_lcd_backlight);
     fprintf(f, "\n[sound]\nvolume = %d\n\n[game]\npause_when_unfocused = %d\n", g_opt.volume, g_opt.pause_unfocused);
     fprintf(f, "mute = %d\n", g_opt.mute);
     fprintf(f, "# look for a newer version on GitHub when the game starts (Windows)\ncheck_updates = %d\n", g_opt.check_updates);
@@ -165,8 +182,9 @@ static void canvas(int* cw, int* ch, SDL_Rect r[2], int small_div) {
         int big = g_opt.layout == LAY_BIG_TOP ? 0 : 1;
         if (g_opt.swap) big = 1 - big;
         int sw = 256 / small_div, sh = 192 / small_div;
+        int left = g_opt.corner == CORNER_TL || g_opt.corner == CORNER_BL, top = g_opt.corner == CORNER_TL || g_opt.corner == CORNER_TR;
         *cw = 256 + sw; *ch = 192;
-        r[big] = (SDL_Rect){ 0, 0, 256, 192 }; r[1 - big] = (SDL_Rect){ 256, 192 - sh, sw, sh }; break; }
+        r[big] = (SDL_Rect){ left ? sw : 0, 0, 256, 192 }; r[1 - big] = (SDL_Rect){ left ? 0 : 256, top ? 0 : 192 - sh, sw, sh }; break; }
     default:
         *cw = 256; *ch = 384 + gap;
         r[a] = (SDL_Rect){ 0, 0, 256, 192 }; r[b] = (SDL_Rect){ 0, 192 + gap, 256, 192 }; break;
@@ -188,8 +206,9 @@ static void place(int ww, int wh) {
             if (tw > ww) { big = ww / (256 + 128); if (big < 1) big = 1; small = big / 2 > 0 ? big / 2 : 1; bw = 256 * big; sw = 256 * small; sh = 192 * small; tw = bw + sw; th = 192 * big; }
             int ox = (ww - tw) / 2, oy = (wh - th) / 2;
             int bi = g_opt.layout == LAY_BIG_TOP ? 0 : 1; if (g_opt.swap) bi = 1 - bi;
-            g_dst[bi] = (SDL_Rect){ ox, oy, bw, th };
-            g_dst[1 - bi] = (SDL_Rect){ ox + bw, oy + th - sh, sw, sh };
+            int left = g_opt.corner == CORNER_TL || g_opt.corner == CORNER_BL, top = g_opt.corner == CORNER_TL || g_opt.corner == CORNER_TR;
+            g_dst[bi] = (SDL_Rect){ left ? ox + sw : ox, oy, bw, th };
+            g_dst[1 - bi] = (SDL_Rect){ left ? ox : ox + bw, top ? oy : oy + th - sh, sw, sh };
             return;
         }
     }
@@ -416,7 +435,8 @@ static void gl_layout(GlPresent* v, int ww, int wh) {
     float* r[2] = { v->top, v->bot };
     for (int i = 0; i < 2; i++) { r[i][0] = (float)g_dst[i].x; r[i][1] = (float)g_dst[i].y; r[i][2] = (float)g_dst[i].w; r[i][3] = (float)g_dst[i].h; }
     v->topx[0] = v->botx[0] = 0; v->topx[1] = v->botx[1] = 256;
-    v->lcd = g_lcd; v->lcd_color = 1; v->grid = 1; v->ghost = 1; v->backlight = 0.78f;
+    v->lcd = g_lcd; v->lcd_color = g_lcd_color; v->grid = g_lcd_grid; v->ghost = g_lcd_ghost; v->backlight = k_backlight[g_lcd_backlight];
+    v->lcd_test = g_lcd ? g_lcd_test : 0;
     if (g_fast && g_fast_badge) {                                       /* fast forward: three arrows in the bottom left */
         const SDL_Rect* s = &g_dst[g_dst[1].y >= g_dst[0].y ? 1 : 0];
         float bh = fmaxf(16.0f, (float)s->h * 0.06f), m = fmaxf(8.0f, (float)s->h * 0.03f);
@@ -424,7 +444,9 @@ static void gl_layout(GlPresent* v, int ww, int wh) {
     }
 }
 #ifdef _WIN32
-enum { M_CLASSIC = 190, M_ENHANCED, M_RES0, M_SMOOTH = M_RES0 + 10, M_LCD };
+enum { M_CLASSIC = 190, M_ENHANCED, M_RES0, M_SMOOTH = M_RES0 + 10, M_LCD, M_LCDCOL, M_GRID, M_GHOST, M_BL1, M_BL2, M_BL3, M_BL4, M_LCDTEST,
+       M_CORNER0 = 230 };   /* + 0..3 */
+static HMENU g_lcd_menu, g_corner_menu;
 static void gfx_menu_items(HMENU m) {
     AppendMenuA(m, MF_STRING, M_CLASSIC, "Classic (as the DS draws it)");
     AppendMenuA(m, MF_STRING, M_ENHANCED, k_enhanced_ready ? "Enhanced (sharper 3D)\tF5" : "Enhanced (sharper 3D): not ready for DQ IV yet");
@@ -437,17 +459,33 @@ static void gfx_menu_items(HMENU m) {
         AppendMenuA(m, MF_POPUP, (UINT_PTR)res, "Enhanced: 3D resolution\tF4");
         AppendMenuA(m, MF_STRING, M_SMOOTH, "Enhanced: smooth textures");
     }
-    AppendMenuA(m, MF_STRING, M_LCD, "DS Lite screen\tF6");
+    HMENU lcd = CreatePopupMenu();
+    AppendMenuA(lcd, MF_STRING, M_LCD, "On\tF6");
+    AppendMenuA(lcd, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(lcd, MF_STRING, M_LCDCOL, "Its colours");
+    AppendMenuA(lcd, MF_STRING, M_GRID, "Pixel grid (a DS Lite's stripes from 3x, rounded from 6x)");
+    AppendMenuA(lcd, MF_STRING, M_GHOST, "Motion blur");
+    AppendMenuA(lcd, MF_SEPARATOR, 0, NULL);
+    for (int i = 1; i <= 4; i++) { char t[48]; snprintf(t, sizeof t, "Backlight: %s", k_backlight_names[i]); AppendMenuA(lcd, MF_STRING, M_BL1 + i - 1, t); }
+    AppendMenuA(lcd, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(lcd, MF_STRING, M_LCDTEST, "Test pattern for photos (again: the next one)");
+    AppendMenuA(m, MF_POPUP, (UINT_PTR)lcd, "DS Lite screen");
     AppendMenuA(m, MF_SEPARATOR, 0, NULL);
-    g_gfx_res_menu = res;
+    g_gfx_res_menu = res; g_lcd_menu = lcd;
 }
 static void gfx_menu_checks(HMENU m) {
     CheckMenuItem(m, M_CLASSIC, g_classic ? MF_CHECKED : MF_UNCHECKED);
     CheckMenuItem(m, M_ENHANCED, !g_classic ? MF_CHECKED : MF_UNCHECKED);
     EnableMenuItem(m, M_ENHANCED, g_gl && k_enhanced_ready ? MF_ENABLED : MF_GRAYED);
-    EnableMenuItem(m, M_LCD, g_gl ? MF_ENABLED : MF_GRAYED);
     CheckMenuItem(m, M_SMOOTH, g_smooth ? MF_CHECKED : MF_UNCHECKED);
-    CheckMenuItem(m, M_LCD, g_lcd ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_lcd_menu, M_LCD, g_lcd ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_lcd_menu, M_LCDCOL, g_lcd_color ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_lcd_menu, M_GRID, g_lcd_grid ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_lcd_menu, M_GHOST, g_lcd_ghost ? MF_CHECKED : MF_UNCHECKED);
+    for (int i = 1; i <= 4; i++) CheckMenuItem(g_lcd_menu, M_BL1 + i - 1, g_lcd_backlight == i ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_lcd_menu, M_LCDTEST, g_lcd_test ? MF_CHECKED : MF_UNCHECKED);
+    for (int id = M_LCD; id <= M_LCDTEST; id++) EnableMenuItem(g_lcd_menu, id, g_gl && (id == M_LCD || g_lcd) ? MF_ENABLED : MF_GRAYED);
+    for (int i = 0; i < CORNER_COUNT; i++) CheckMenuItem(g_corner_menu, M_CORNER0 + i, g_opt.corner == i ? MF_CHECKED : MF_UNCHECKED);
     for (int i = 0; i < (int)(sizeof k_res_steps / sizeof k_res_steps[0]); i++)
         CheckMenuItem(g_gfx_res_menu, M_RES0 + i, k_res_steps[i] == g_res3d ? MF_CHECKED : MF_UNCHECKED);
 }
@@ -458,6 +496,15 @@ static int gfx_command(int id) {
     if (id == M_ENHANCED) { if (g_classic) gfx_action(CA_MODE); return 1; }
     if (id == M_SMOOTH) { g_smooth = !g_smooth; if (g_gl) gl_set_smooth(g_smooth); return 1; }
     if (id == M_LCD) { gfx_action(CA_LCD); return 1; }
+    if (id == M_LCDCOL) { g_lcd_color = !g_lcd_color; return 1; }
+    if (id == M_GRID) { g_lcd_grid = !g_lcd_grid; message(g_lcd_grid ? "pixel grid (shows from 3x)" : "no pixel grid"); return 1; }
+    if (id == M_GHOST) { g_lcd_ghost = !g_lcd_ghost; return 1; }
+    if (id >= M_BL1 && id <= M_BL4) { g_lcd_backlight = id - M_BL1 + 1; message("backlight: %s", k_backlight_names[g_lcd_backlight]); return 1; }
+    if (id == M_LCDTEST) {
+        static const char* const NAMES[] = { "off", "white", "red", "green", "blue", "single white pixels" };
+        g_lcd_test = (g_lcd_test + 1) % 6; message("test pattern: %s", NAMES[g_lcd_test]); return 1;
+    }
+    if (id >= M_CORNER0 && id < M_CORNER0 + CORNER_COUNT) { g_opt.corner = id - M_CORNER0; message("small screen: %s", k_corner_names[g_opt.corner]); return 1; }
     if (id >= M_RES0 && id < M_RES0 + (int)(sizeof k_res_steps / sizeof k_res_steps[0])) {
         g_res3d = k_res_steps[id - M_RES0];
         if (g_gl && g_res3d) gl_render_set_scale(g_res3d > gl_render_max_scale() ? gl_render_max_scale() : g_res3d);
@@ -609,6 +656,8 @@ static void do_action(int a) {
     case CA_FULL: set_fullscreen(!g_opt.fullscreen); break;
     case CA_LAYOUT: set_layout((g_opt.layout + 1) % LAY_COUNT); break;
     case CA_SWAP: g_opt.swap = !g_opt.swap; break;
+    case CA_CORNER: g_opt.corner = (g_opt.corner + 1) % CORNER_COUNT; message("small screen: %s%s", k_corner_names[g_opt.corner],
+                                     g_opt.layout == LAY_BIG_TOP || g_opt.layout == LAY_BIG_BOTTOM ? "" : " (in the one-screen-large layouts: F2)"); break;
     case CA_WINSIZE: if (!g_opt.fullscreen) window_size_step(); break;
     case CA_VOLDOWN: volume_step(-10); break;
     case CA_VOLUP: volume_step(10); break;
@@ -655,6 +704,9 @@ static void menu_build(void) {
     g_menu_screen = CreatePopupMenu();
     gfx_menu_items(g_menu_screen);
     for (int i = 0; i < LAY_COUNT; i++) AppendMenuA(g_menu_screen, MF_STRING, M_LAY0 + i, k_layout_names[i]);
+    g_corner_menu = CreatePopupMenu();
+    for (int i = 0; i < CORNER_COUNT; i++) { char t[48]; snprintf(t, sizeof t, "%c%s", k_corner_names[i][0] - 32, k_corner_names[i] + 1); AppendMenuA(g_corner_menu, MF_STRING, M_CORNER0 + i, t); }
+    AppendMenuA(g_menu_screen, MF_POPUP, (UINT_PTR)g_corner_menu, "One screen large: the small one\tK");
     AppendMenuA(g_menu_screen, MF_SEPARATOR, 0, NULL);
     AppendMenuA(g_menu_screen, MF_STRING, M_SWAP, "Swap the screens\tF9");
     AppendMenuA(g_menu_screen, MF_STRING, M_GAP, "Gap between the screens");
@@ -794,9 +846,30 @@ static int to_touch(int x, int y, int* tx, int* ty) {
     return 1;
 }
 
+/* A touchscreen (a touch laptop, a tablet, a Steam Deck): a finger on the bottom screen is the
+ * stylus, as the mouse is. SDL also turns touches into mouse clicks; those are left out here, so
+ * one touch isn't two. */
+static int g_finger_down, g_finger_x, g_finger_y;    /* window coordinates */
+static SDL_FingerID g_finger_id;
+static void finger_event(const SDL_TouchFingerEvent* f) {
+    int w, h; SDL_GetWindowSize(g_win, &w, &h);
+    int x = (int)(f->x * (float)w), y = (int)(f->y * (float)h);
+    if (f->type == SDL_FINGERDOWN && !g_finger_down) {
+        g_finger_down = 1; g_finger_id = f->fingerId; g_finger_x = x; g_finger_y = y;
+        if (to_touch(x, y, &g_tap_x, &g_tap_y)) g_tap_frames = MIN_PRESS;   /* (a quick tap still counts) */
+    } else if (f->fingerId == g_finger_id && g_finger_down) {
+        if (f->type == SDL_FINGERMOTION) { g_finger_x = x; g_finger_y = y; }
+        else if (f->type == SDL_FINGERUP) g_finger_down = 0;
+    }
+}
+
 static void touch_from_mouse(void) {
-    int x, y; uint32_t b = SDL_GetMouseState(&x, &y);
     g_fe_touch = 0;
+    if (g_finger_down) {
+        if (to_touch(g_finger_x, g_finger_y, &g_fe_tx, &g_fe_ty)) { g_fe_touch = 1; g_tap_frames = 0; return; }
+    }
+    int x, y; uint32_t b = SDL_GetMouseState(&x, &y);
+    if (g_finger_down) b = 0;                         /* (the mouse SDL makes from the finger) */
     if ((b & SDL_BUTTON_LMASK) && to_touch(x, y, &g_fe_tx, &g_fe_ty)) { g_fe_touch = 1; g_tap_frames = 0; return; }
     if (g_tap_frames > 0) { g_tap_frames--; g_fe_touch = 1; g_fe_tx = g_tap_x; g_fe_ty = g_tap_y; }   /* a quick click */
 }
@@ -835,8 +908,10 @@ static void pump_events(void) {
         case SDL_KEYDOWN: if (!e.key.repeat) key_down(e.key.keysym); break;
         case SDL_CONTROLLERBUTTONDOWN: pad_down(e.cbutton.button); break;
         case SDL_MOUSEBUTTONDOWN:
+            if (e.button.which == SDL_TOUCH_MOUSEID) break;    /* (a finger: finger_event has it) */
             if (e.button.button == SDL_BUTTON_LEFT && to_touch(e.button.x, e.button.y, &g_tap_x, &g_tap_y)) g_tap_frames = MIN_PRESS;
             break;
+        case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP: finger_event(&e.tfinger); break;
         case SDL_CONTROLLERDEVICEADDED: if (!g_pad) { g_pad = SDL_GameControllerOpen(e.cdevice.which); if (g_pad) message("controller: %s", SDL_GameControllerName(g_pad)); } break;
         case SDL_CONTROLLERDEVICEREMOVED:
             if (g_pad && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad)) == e.cdevice.which) { SDL_GameControllerClose(g_pad); g_pad = NULL; message("controller disconnected"); }

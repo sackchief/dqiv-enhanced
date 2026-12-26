@@ -27,7 +27,8 @@ Double-click **`Install DQIV Enhanced.bat`**. A window walks you through it: cho
 **Controls:** X = A, Z = B (party chat while walking), S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select, arrows = D-pad, and the mouse on the bottom screen is the stylus. A controller works too, by position like a DS: the right face button is A.
 - Tab: fast forward on and off, with ▶▶▶ in the corner. For hold-only, use Game > Fast forward only while held.
 - P: pause. Ctrl+R: reset.
-- F1: the controls list. F2: layout. F3: window size. F6: DS Lite screen. F9: swap screens. F11: full screen.
+- F1: the controls list. F2: layout. F3: window size. F6: DS Lite screen. F9: swap screens. K: where the small screen sits. F11: full screen.
+- A touchscreen works as the stylus too (a finger on the bottom screen).
 - Ctrl+F5 / Ctrl+F7: save / load state. F12: screenshot. F10: bug report.
 
 Every key and button can be changed in **Game > Controls**, which writes `controls.ini`.
@@ -39,8 +40,9 @@ Every key and button can be changed in **Game > Controls**, which writes `contro
   - reset, pause, controls, screenshots.
 - **Screen:**
   - Classic;
-  - the DS Lite screen;
-  - the four layouts, swap, gap, sharp scaling, window size, full screen.
+  - the DS Lite screen (DQIX Enhanced's): its colours, the pixel grid of a real DS Lite, motion blur and backlight;
+  - the four layouts, and where the small screen sits when one is large (top left at first);
+  - swap, gap, sharp scaling, window size, full screen.
 - **Sound:** a volume window, louder, quieter and mute.
 - **Help:**
   - the controls list;

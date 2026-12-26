@@ -23,6 +23,7 @@ const ControlAction g_ctl[CA_N] = {
     [CA_FULL] = { "fullscreen", "Full screen", -1 },
     [CA_LAYOUT] = { "layout", "Next screen layout", -1 },
     [CA_SWAP] = { "swap", "Swap the screens", -1 },
+    [CA_CORNER] = { "small_corner", "One screen large: the small one to the next corner", -1 },
     [CA_WINSIZE] = { "window_size", "Window size", -1 },
     [CA_RES3D] = { "resolution_3d", "Enhanced: 3D resolution", -1 },
     [CA_MODE] = { "classic_enhanced", "Classic / Enhanced", -1 },
@@ -49,7 +50,7 @@ void controls_defaults(void) {
     K(CA_START, SDL_SCANCODE_RETURN, 0); K(CA_SELECT, SDL_SCANCODE_RSHIFT, SDL_SCANCODE_BACKSPACE);
     K(CA_UP, SDL_SCANCODE_UP, 0); K(CA_DOWN, SDL_SCANCODE_DOWN, 0); K(CA_LEFT, SDL_SCANCODE_LEFT, 0); K(CA_RIGHT, SDL_SCANCODE_RIGHT, 0);
     K(CA_FAST, SDL_SCANCODE_TAB, 0); K(CA_PAUSE, SDL_SCANCODE_P, SDL_SCANCODE_PAUSE); K(CA_FULL, SDL_SCANCODE_F11, 0);
-    K(CA_LAYOUT, SDL_SCANCODE_F2, 0); K(CA_SWAP, SDL_SCANCODE_F9, 0); K(CA_WINSIZE, SDL_SCANCODE_F3, 0);
+    K(CA_LAYOUT, SDL_SCANCODE_F2, 0); K(CA_SWAP, SDL_SCANCODE_F9, 0); K(CA_CORNER, SDL_SCANCODE_K, 0); K(CA_WINSIZE, SDL_SCANCODE_F3, 0);
     K(CA_RES3D, SDL_SCANCODE_F4, 0); K(CA_MODE, SDL_SCANCODE_F5, 0); K(CA_LCD, SDL_SCANCODE_F6, 0);
     K(CA_VOLDOWN, SDL_SCANCODE_MINUS, 0); K(CA_VOLUP, SDL_SCANCODE_EQUALS, 0);
     K(CA_RESET, SDL_SCANCODE_R | CTL_MOD_CTRL, 0); K(CA_SHOT, SDL_SCANCODE_F12, 0); K(CA_REPORT, SDL_SCANCODE_F10, 0);

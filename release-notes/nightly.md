@@ -15,6 +15,9 @@ DQIV Enhanced (formerly DQ IV Recomp), part of the Dragon Quest Enhanced series.
   - The screens shown through OpenGL, with the optional **DS Lite screen** (F6). Without OpenGL 3.3 the plain window is used.
   - **Updates** from the Help menu (stable or nightly), checked when the game starts.
   - **Better bug reports**: F10 makes a zip and says where it is. A crash saves a report and says so. Reports hold the party chat's last choice, which data it used and your settings. `tools/replay-report.sh` replays one exactly.
+- **The newest DS Lite screen from DQIX Enhanced**: the pixel grid from macro photographs of a real DS Lite (its stripes from 3x, each window pixel showing the stripes' area inside it), and the test patterns for photos. Screen > DS Lite screen has its colours, the pixel grid, motion blur and four backlight levels.
+- **One screen large: the small screen top left** by default, or any corner (Screen menu, or K). It sits beside the large one, never over it.
+- **Touchscreens**: a finger on the bottom screen is the stylus. (DQ IV hardly uses the touch screen: in the parts played so far it never reads it.)
 - Enhanced mode (sharper 3D) isn't ready for DQ IV yet: the game shows its 3D through display capture, which Enhanced doesn't do at high resolution yet.
 - Keys set in settings.ini in older versions (key_a = ...) are no longer read: use Game > Controls.
 - Saves from emulators load: padded to 512 KB or DeSmuME's .dsv. A USA save works in the European game.
