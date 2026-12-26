@@ -16,6 +16,10 @@ The first goal is **party chat**, which was cut from the Western DS release, usi
 | Window, sound, controls | Not yet: the SDL frontend comes next |
 | Party chat | Not yet |
 
+## Testing on Windows
+
+Double-click **`TEST.bat`**. It asks for your ROM once, or takes the first `.nds` in a `rom` folder. Then it builds the game with the same MSYS2 tools as DQIX Enhanced and checks the title-screen baseline. Last, it opens `test-results\title.png`, which shows every 150th frame of the first 3000. The first build takes a while because it compiles about 10,000 functions.
+
 ## Building (headless, Linux or MSYS2)
 
 ```

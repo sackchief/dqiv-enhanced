@@ -8,3 +8,5 @@ build/
 reports/
 __pycache__/
 history.bundle
+test-results/
+rom/
