@@ -14,9 +14,12 @@ if exist .git rmdir /s /q .git
 "%GIT%" config core.autocrlf false
 "%GIT%" config user.name dqiv-recomp
 "%GIT%" config user.email dqiv-recomp@users.noreply.invalid
-"%GIT%" fetch -q history.bundle "+refs/heads/main:refs/heads/bundle-main" || goto fail
+"%GIT%" fetch -q history.bundle "+refs/heads/main:refs/heads/bundle-main" "+refs/tags/*:refs/tags/*" || goto fail
+"%GIT%" fetch -q history.bundle "+refs/heads/stable:refs/heads/stable" >nul 2>&1
 "%GIT%" reset -q bundle-main || goto fail
 "%GIT%" branch -q -D bundle-main
+rem files the history has that this folder doesn't (.github can't be written by Claude's file tools)
+"%GIT%" checkout -q -- .github
 echo.
 echo Done. Latest history:
 "%GIT%" log --oneline -10

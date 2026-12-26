@@ -27,6 +27,10 @@ tests/boot_title.sh                              # the determinism baseline
 
 You need Python 3, GCC and make. The build checks that the ROM is a clean dump of a known version.
 
+## Versions
+
+`main` is the nightly (`v0.1-nightly1` now) and `stable` will hold the first playable version. The rules, as in DQIX Enhanced, are in `docs/STATE.md`.
+
 ## How it works
 
 1. `tools/extract_rom.py` takes the code out of the ROM.

@@ -1,0 +1,131 @@
+@echo off
+rem Uploads this project to your GitHub repo sackchief/dqiv-recomp.
+rem   - installs Git for Windows and the GitHub command line tool if needed (winget)
+rem   - rebuilds this folder's history from history.bundle (anonymous: dqiv-recomp)
+rem   - asks you to sign in to GitHub in your browser (first time only)
+rem   - creates the repo (private) if it doesn't exist, then uploads main, stable (once there is one) and the version tags
+rem Only what is in the history is uploaded: no ROM, no game files, no saves, no settings.
+rem Run it again after an update to upload the new history.
+setlocal
+cd /d "%~dp0"
+set OWNER=sackchief
+set REPO=dqiv-recomp
+set GIT=C:\Program Files\Git\cmd\git.exe
+set GH=C:\Program Files\GitHub CLI\gh.exe
+
+if not exist "%GIT%" (
+  echo Installing Git for Windows...
+  winget install --id Git.Git -e --silent --accept-source-agreements --accept-package-agreements
+)
+if not exist "%GH%" (
+  echo Installing the GitHub command line tool...
+  winget install --id GitHub.cli -e --silent --accept-source-agreements --accept-package-agreements
+)
+if not exist "%GIT%" ( echo Git could not be installed. Get it from https://git-scm.com and run this again. & goto fail )
+if not exist "%GH%" ( echo The GitHub tool could not be installed. Get it from https://cli.github.com and run this again. & goto fail )
+set PATH=C:\Program Files\Git\cmd;C:\Program Files\GitHub CLI;%PATH%
+
+if not exist history.bundle ( echo history.bundle is missing from this folder. & goto fail )
+echo.
+echo == Rebuilding the history from history.bundle (your files are not changed)
+if exist .git rmdir /s /q .git
+"%GIT%" init -q -b main || goto fail
+"%GIT%" config core.autocrlf false
+"%GIT%" config user.name dqiv-recomp
+"%GIT%" config user.email dqiv-recomp@users.noreply.invalid
+"%GIT%" fetch -q history.bundle "+refs/heads/main:refs/heads/bundle-main" "+refs/tags/*:refs/tags/*" || goto fail
+"%GIT%" fetch -q history.bundle "+refs/heads/stable:refs/heads/stable" >nul 2>&1
+"%GIT%" reset -q bundle-main || goto fail
+"%GIT%" branch -q -D bundle-main
+echo Authors in the history (should only be dqiv-recomp):
+"%GIT%" log --all --format="   %%an <%%ae>" | sort /unique
+
+echo.
+echo == Signing in to GitHub
+"%GH%" auth status -h github.com >nul 2>&1
+if errorlevel 1 (
+  echo A browser window will open: copy the one-time code shown here into it and approve.
+  "%GH%" auth login -h github.com -p https -w || goto fail
+)
+"%GH%" auth setup-git -h github.com || goto fail
+
+echo.
+echo == The repo %OWNER%/%REPO%
+"%GH%" repo view %OWNER%/%REPO% --json visibility -q .visibility >nul 2>&1
+if errorlevel 1 (
+  echo Creating it as PRIVATE ^(make it public on GitHub when you're ready^)...
+  "%GH%" repo create %OWNER%/%REPO% --private || goto fail
+)
+
+echo.
+echo == Uploading
+"%GIT%" remote remove origin >nul 2>&1
+"%GIT%" remote add origin https://github.com/%OWNER%/%REPO%.git || goto fail
+"%GIT%" push -u origin main --force || goto fail
+"%GIT%" rev-parse -q --verify refs/heads/stable >nul 2>&1
+if not errorlevel 1 ( "%GIT%" push origin stable --force || goto fail )
+"%GIT%" tag -l | findstr . >nul && ( "%GIT%" push origin --tags --force || goto fail )
+
+echo.
+echo == Releases
+rem the earlier versions' releases ("for the record") are not wanted: remove any that exist (their tags stay)
+if exist "release-notes\past\index.txt" (
+  for /f "usebackq eol=# tokens=1" %%a in ("release-notes\past\index.txt") do (
+    call :unpast %%a || goto fail
+  )
+)
+"%GIT%" rev-parse -q --verify refs/heads/stable >nul 2>&1
+if errorlevel 1 ( echo    stable: none yet & goto nightly )
+rem stable: a release for the version on the stable branch (its tag, e.g. v26), notes from release-notes\<version>.md
+set "SV="
+for /f "tokens=3" %%v in ('git show stable:runtime/version.h ^| findstr /c:"define DQIV_VERSION "') do set "SV=%%~v"
+if not defined SV ( echo Could not read the stable version. & goto fail )
+"%GIT%" rev-parse -q --verify "refs/tags/%SV%" >nul 2>&1
+if errorlevel 1 (
+  "%GIT%" tag -a "%SV%" stable -m "Stable %SV%" || goto fail
+  "%GIT%" push origin "%SV%" || goto fail
+)
+"%GIT%" show "main:release-notes/%SV%.md" >release-notes.tmp 2>nul
+if errorlevel 1 echo Stable version %SV%.>release-notes.tmp
+"%GH%" release view "%SV%" -R %OWNER%/%REPO% >nul 2>&1
+if errorlevel 1 (
+  "%GH%" release create "%SV%" -R %OWNER%/%REPO% --verify-tag --latest --title "%SV% (stable)" --notes-file release-notes.tmp || goto fail
+) else (
+  "%GH%" release edit "%SV%" -R %OWNER%/%REPO% --latest --title "%SV% (stable)" --notes-file release-notes.tmp || goto fail
+)
+echo    stable: %SV%
+:nightly
+rem nightly: one pre-release on the tag "nightly", moved to the newest main each time
+set "NV="
+for /f "tokens=3" %%v in ('git show main:runtime/version.h ^| findstr /c:"define DQIV_VERSION "') do set "NV=%%~v"
+"%GIT%" tag -f nightly main >nul || goto fail
+"%GIT%" push -f origin nightly || goto fail
+"%GIT%" show "main:release-notes/nightly.md" >release-notes.tmp 2>nul
+if errorlevel 1 echo Nightly %NV%.>release-notes.tmp
+rem made again each time (the tag stays), so it is the newest release and sits at the top of the list
+"%GH%" release view nightly -R %OWNER%/%REPO% >nul 2>&1
+if not errorlevel 1 "%GH%" release delete nightly -R %OWNER%/%REPO% --yes || goto fail
+"%GH%" release create nightly -R %OWNER%/%REPO% --verify-tag --prerelease --latest=false --title "Nightly (%NV%)" --notes-file release-notes.tmp || goto fail
+echo    nightly: %NV%
+del release-notes.tmp >nul 2>&1
+
+echo.
+echo Done: https://github.com/%OWNER%/%REPO%
+echo Releases: https://github.com/%OWNER%/%REPO%/releases
+echo To let a friend in: on that page, Settings, Collaborators, Add people.
+pause
+exit /b 0
+:unpast
+rem remove the release of one earlier version, if there is one (never v26 or the nightly: not in the list)
+"%GH%" release view "%~1" -R %OWNER%/%REPO% >nul 2>&1
+if errorlevel 1 exit /b 0
+echo    removing the release %~1
+"%GH%" release delete "%~1" -R %OWNER%/%REPO% --yes
+exit /b %errorlevel%
+
+:fail
+del release-notes.tmp >nul 2>&1
+echo.
+echo Stopped - nothing else was changed. Send Claude the text above if it isn't clear why.
+pause
+exit /b 1

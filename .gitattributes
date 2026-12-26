@@ -1,0 +1,6 @@
+*.bat text eol=crlf
+*.txt text
+*.sh text eol=lf
+*.ps1 text eol=crlf
+# not in the download players get (release zips, GitHub zips)
+tests/ export-ignore
