@@ -1,0 +1,10 @@
+# Made from your ROM: never commit or share
+build/
+/dqiv
+/dqiv.exe
+*.nds
+*.sav
+*.obb
+reports/
+__pycache__/
+history.bundle
