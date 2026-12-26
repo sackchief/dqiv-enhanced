@@ -695,7 +695,9 @@ class Decoder:
                     i.flow = RET
                     return i
                 i.flow = JUMP_REG
-                i.body = f"uint32_t tgt = {expr};"
+                # add / mov pc (not bx) stay in Thumb: bit 0 says so, for a jump the function
+                # doesn't know (a switch case it missed goes to the dispatcher in Thumb, not ARM)
+                i.body = f"uint32_t tgt = ({expr}) | 1u;"
                 return i
             i.body = f"c->r[{rd}] = {expr};"
             if op == 2 and rd == 14 and rs == 15:

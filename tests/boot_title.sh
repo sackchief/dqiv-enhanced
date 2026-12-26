@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
-DQIV_RTC=1760000000 DQIV_CRC=$T/crc.txt ./dqiv build/dqiv.nds build/extract 3000 1 $T/test.sav 2> $T/log.txt
+DQIV_RTC=1760000000 DQIV_CRC=$T/crc.txt ./dqiv-headless build/dqiv.nds build/extract 3000 1 $T/test.sav 2> $T/log.txt
 SW=$(grep -o '[0-9]* thread switches' $T/log.txt)
 CRC=$(sha1sum $T/crc.txt | cut -d' ' -f1)
 EXP_SW="42938 thread switches"

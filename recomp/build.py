@@ -400,6 +400,7 @@ class Recompiler:
                     if tbl:
                         n, esize, scale, signed = tbl
                         self.stats["thumb_offset_tables"] += 1
+                        if os.environ.get("RECOMP_LOG_DATA"): print(f"table {a:08x} {n}", file=sys.stderr)
                         tstart = a + 2
                         for k in range(tstart, tstart + n * esize):
                             data.add(k)
@@ -461,11 +462,30 @@ class Recompiler:
         Returns (entries, entry_size, scale, signed) or None."""
         n = esize = None
         scale, signed = 1, False
-        for k in range(1, 9):
+        # The bound is the largest `cmp rI, #N` on the index register before the table: a
+        # switch whose cases start at 0 also checks `cmp rI, #0; blt default` (DQ IV,
+        # 02050fa0), which is not the number of entries. The index register is the one
+        # the table offset is made from (`adds rX, rI, rI` or `lsls rX, rI, #1`); before
+        # that is known, the first compare found counts (as it always did).
+        idx = first = None
+        bias = 0
+        for k in range(1, 13):
             p = insns.get(a - 2 * k)
             if p is None:
                 break
             w = p.word & 0xFFFF
+            if idx is None and (w >> 9) == 0x0C and ((w >> 3) & 7) == ((w >> 6) & 7):   # adds rX, rI, rI
+                idx = (w >> 3) & 7
+                continue
+            elif idx is None and (w >> 6) == 0x001 and esize is not None:              # lsls rX, rI, #1
+                idx = (w >> 3) & 7
+                continue
+            elif idx is not None and n is None and (w >> 11) == 7 and ((w >> 8) & 7) == idx:   # subs rI, #K: index = value - K
+                bias += w & 0xFF
+                continue
+            elif idx is not None and n is None and (w >> 6) == 0x070 and (w & 7) == idx:      # adds rI, rS, #0 (a copy)
+                idx = (w >> 3) & 7
+                continue
             if esize is None:
                 if (w >> 11) == 0x0F:        # ldrb rd, [rb, #imm]
                     esize = 1
@@ -476,8 +496,19 @@ class Recompiler:
                 elif (w >> 11) == 2:          # asrs: sign extension of the loaded value
                     signed = True
             elif (w >> 11) == 5:              # cmp rI, #N
-                n = (w & 0xFF) + 1
-                break
+                if idx is None:
+                    n = (w & 0xFF) + 1
+                    break
+                if first is None:
+                    first = (w & 0xFF) + 1
+                # an upper bound: the branch after it is bgt / bhi (or bge / bcs: one less entry)
+                nxt = insns.get(a - 2 * k + 2)
+                c = (nxt.word >> 8) & 15 if nxt is not None and (nxt.word & 0xF000) == 0xD000 else None
+                if ((w >> 8) & 7) == idx and (w & 0xFF) >= bias and c in (0x8, 0xC, 0x2, 0xA):
+                    n = (w & 0xFF) - bias + (1 if c in (0x8, 0xC) else 0)
+                    break
+        if n is None:
+            n = first                         # (no compare on the index register: the nearest one, as before)
         if n is None or esize is None:
             return None
         # `lsls #16 ; asrs #16` sign-extends a halfword: not a scale
@@ -511,6 +542,7 @@ class Recompiler:
                 return f"goto L_{target:08x};"
             if start <= target < end:
                 self.stats["branch_into_data"] += 1
+                if os.environ.get("RECOMP_LOG_DATA"): print(f"branch into data: {func.name} {from_addr:08x} -> {target:08x}", file=sys.stderr)
             # Tail call. If this function changed lr before jumping (e.g. the
             # SDK IRQ dispatcher sets lr = OS_IrqHandler_ThreadSwitch), the
             # callee "returns" to that address: continue there.

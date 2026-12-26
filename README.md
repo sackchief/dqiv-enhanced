@@ -12,9 +12,15 @@ The first goal is **party chat**, which was cut from the Western DS release, usi
 |---|---|
 | ROM versions | European (`YIVP`, sha1 `a9842d8d…`). USA is still to do. |
 | Recompiled | 9,490 ARM9 functions (main, ITCM, 38 overlays) and 946 ARM7 functions |
-| Boot | Runs headless through the logos and opening to the **title screen**, frame-exact on every run |
-| Window, sound, controls | Not yet: the SDL frontend comes next |
+| Plays | Title screen, New Game, name entry, the prologue, into the hero's village. Saving and loading work (DS save format). |
+| Window | Two screens: stacked, side by side, or one large and one small. Sharp scaling, full screen, keyboard, mouse touch, controller, sound, save states, screenshots, bug reports, menu bar on Windows. |
 | Party chat | Not yet |
+
+## Playing on Windows
+
+Double-click **`BUILD.bat`**. It asks for your ROM once, or takes the first `.nds` in a `rom` folder. It builds the game with the same MSYS2 tools as DQIX Enhanced, which it installs if they're missing. Then play **`game\dqiv.exe`**. F1 in the game lists the controls, and `game\settings.ini` keeps your choices.
+
+Controls: X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select, arrows = D-pad, and the mouse on the bottom screen is the stylus. Tab (hold) = fast, P = pause, F2 = layout, F9 = swap screens, F3 = window size, F11 = full screen, Ctrl+F5 / Ctrl+F7 = save / load state, F12 = screenshot, F10 = bug report.
 
 ## Testing on Windows
 
@@ -24,9 +30,9 @@ Double-click **`TEST.bat`**. It asks for your ROM once, or takes the first `.nds
 
 ```
 tools/build-game.sh "your DQ IV ROM.nds"
-./dqiv build/dqiv.nds build/extract 3000        # run 3000 frames
-DQIV_DUMP=frames,60 ./dqiv build/dqiv.nds build/extract 3000   # save every 60th frame as .ppm
-tests/boot_title.sh                              # the determinism baseline
+./dqiv-headless build/dqiv.nds build/extract 3000        # run 3000 frames without a window
+DQIV_DUMP=frames,60 ./dqiv-headless build/dqiv.nds build/extract 3000   # save every 60th frame as .ppm
+tests/run_all.sh                                 # the determinism baselines
 ```
 
 You need Python 3, GCC and make. The build checks that the ROM is a clean dump of a known version.

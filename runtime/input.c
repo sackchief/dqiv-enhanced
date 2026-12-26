@@ -30,75 +30,6 @@ int g_fe_rstick_x;
 uint16_t g_fe_stick_keys;
 int g_analog_walk;
 
-/* ---------------------------------------------------------------- Modern: walk in any direction
- * On the DS, the D-pad walks in 8 directions; the stylus walks in any: touch
- * the field and drag, and the hero walks the way the drag points (how far
- * doesn't matter). With this on, the left stick does that drag: while the
- * hero is free to walk (the game's own flag at 02109DA4 is 1; 2 in dialogue
- * and menus, 0 while loading), pushing the stick touches the middle of the
- * field and drags towards the stick's direction. Anywhere else the stick
- * stays a D-pad. To the game (and to friends in a session) it is just the
- * stylus. */
-#define WALK_FLAG 0x109DA4
-/* The flag is 1 on the title screen's menu too (it means "touch input
- * accepted"), so also require an adventure to be loaded: this pointer (a
- * table of the field's interface parts, static data) is 0 until the save is
- * loaded, from the title screen on (checked on the title, while loading, in
- * a room, a town and the world map). */
-#define FIELD_PTR 0x0F33E0
-static int free_to_walk(void) {
-    uint32_t p; memcpy(&p, &g_main_ram[FIELD_PTR], 4);
-    return g_main_ram[WALK_FLAG] == 1 && p != 0;
-}
-#define WALK_X 128
-#define WALK_Y 100
-/* Where the game thinks the stylus went down (two words, x and y; -1 while
- * nothing touches): the stylus walk goes the way the stylus moved from there.
- * After a menu, a battle or a change of scene the game sometimes takes that
- * point again from wherever the stylus is at that moment: with the stick
- * still held, that is the dragged point, so the hero then walks by the
- * stick's small wobbles - the wrong way - until it is let go. Seen in a
- * test: X, then B, holding the stick down: the point became (128,148).
- * Found by comparing memory with the stylus down at (128,100) and dragged
- * (static data, the same in every scene). */
-#define TOUCH_START 0x114E84
-#define WALK_REACH 48
-#define WALK_DEAD 9000                  /* stick distance before it walks (of 32767) */
-static int g_walk_frames;               /* frames the stick has been walking (0: not) */
-static int stick_walk(int* tx, int* ty) {
-    long long x = g_fe_stick_x, y = g_fe_stick_y;
-    double m = sqrt((double)(x * x + y * y));
-    if (!g_analog_walk || m < WALK_DEAD || !free_to_walk()) { g_walk_frames = 0; return 0; }
-    if (g_walk_frames++ < 2) { *tx = WALK_X; *ty = WALK_Y; return 1; }   /* touch down first, then drag */
-    if (g_walk_frames > 4) {                    /* the game moved the start point: lift the stylus for a frame, put it down again */
-        int32_t sx, sy; memcpy(&sx, &g_main_ram[TOUCH_START], 4); memcpy(&sy, &g_main_ram[TOUCH_START + 4], 4);
-        if (sx != WALK_X || sy != WALK_Y) { g_walk_frames = 0; return 0; }
-    }
-    int dx = (int)lround((double)x / m * WALK_REACH), dy = (int)lround((double)y / m * WALK_REACH);
-    *tx = WALK_X + dx; *ty = WALK_Y + dy;
-    if (*tx < 0) *tx = 0; if (*tx > 255) *tx = 255; if (*ty < 0) *ty = 0; if (*ty > 191) *ty = 191;
-    return 1;
-}
-
-/* ---------------------------------------------------------------- the right stick turns the camera
- * The game turns the camera while L or R is held (as far as each place
- * allows) and leaves it where it is on release. The right stick presses them:
- * left = L, right = R, more often the further it is pushed, so a light push
- * turns the camera slowly. Only while the hero is free to walk (in menus and
- * battles L and R do other things); not while L or R is pressed itself. To
- * the game it is just L and R. */
-#define CAM_DEAD 9000
-static uint32_t stick_camera(uint32_t keys) {
-    static int acc;                                     /* presses owed, in 1/1000 */
-    int x = g_fe_rstick_x, m = x < 0 ? -x : x;
-    if (m < CAM_DEAD || !free_to_walk() || (keys & (3u << 8))) { acc = 0; return 0; }
-    int duty = 250 + 750 * (m - CAM_DEAD) / (32767 - CAM_DEAD);   /* a quarter of the frames .. every frame */
-    acc += duty;
-    if (acc < 1000) return 0;
-    acc -= 1000;
-    return x > 0 ? 1u << 8 : 1u << 9;                   /* R : L */
-}
-
 static const char* const k_names[] = { "A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y", "LID" };   /* LID = the DS is closed */
 
 static uint32_t key_bit(const char* s, size_t n) {
@@ -228,46 +159,10 @@ void input_update(void) {
         }
     }
     g_keys_down |= g_fe_keys;
-    {   /* tests: DQIV_STICK=from,to,x,y[;...] holds the left stick there for those frames; DQIV_ANALOG=1 */
-        static int init; static long long st[16][4]; static int nst;
-        if (!init) { init = 1; const char* e = getenv("DQIV_STICK");
-            for (const char* q = e; q && *q && nst < 16; ) { if (sscanf(q, "%lld,%lld,%lld,%lld", &st[nst][0], &st[nst][1], &st[nst][2], &st[nst][3]) == 4) nst++;
-                q = strchr(q, ';'); if (q) q++; }
-            if (getenv("DQIV_ANALOG")) g_analog_walk = 1; }
-        for (int i = 0; i < nst; i++) if ((long long)g_frame >= st[i][0] && (long long)g_frame < st[i][1]) { g_fe_stick_x = (int)st[i][2]; g_fe_stick_y = (int)st[i][3]; }
-        static long long rs[3] = { -1, -1, 0 }; static int rinit;      /* DQIV_RSTICK=from,to,x: the right stick */
-        if (!rinit) { rinit = 1; const char* e = getenv("DQIV_RSTICK"); if (e) sscanf(e, "%lld,%lld,%lld", &rs[0], &rs[1], &rs[2]); }
-        if ((long long)g_frame >= rs[0] && (long long)g_frame < rs[1]) g_fe_rstick_x = (int)rs[2];
-        else if (rs[0] >= 0) g_fe_rstick_x = 0;
-    }
-    g_keys_down |= (uint16_t)stick_camera(g_keys_down);
-    if (g_fe_touch) { g_touch_down = 1; g_touch_x = g_fe_tx; g_touch_y = g_fe_ty; g_walk_frames = 0; }
-    else { int tx, ty;
-        if (!g_touch_down && stick_walk(&tx, &ty)) { g_touch_down = 1; g_touch_x = tx; g_touch_y = ty; }
-        else { if (g_touch_down) g_walk_frames = 0; g_keys_down |= g_fe_stick_keys; } }
-    {   static long long wl = -2; if (wl == -2) { const char* e = getenv("DQIV_WALKLOG"); wl = e ? atoll(e) : -1; }   /* tests */
-        if (wl >= 0 && (long long)g_frame >= wl && (long long)g_frame < wl + 200) {
-            uint32_t fp; memcpy(&fp, &g_main_ram[FIELD_PTR], 4);
-            fprintf(stderr, "walk f%llu flag %d field %08x touch %d %d,%d\n", (unsigned long long)g_frame, g_main_ram[WALK_FLAG], fp, g_touch_down, g_touch_x, g_touch_y);
-        }
-    }
-    {   /* the stylus arrow (tags.txt, tag 1): hidden while the stick is walking (and a few frames
-         * after), shown for the mouse and the touch screen. Only the picture: the game draws it either way. */
-        extern int g_gx_hide;
-        static int since = 1000;
-        since = g_walk_frames > 0 ? 0 : since + 1;
-        g_gx_hide = since < 8 && !g_fe_touch ? (g_gx_hide | 1) : (g_gx_hide & ~1);
-    }
-    {   /* the cheats (mod_cheats.c, from DQIX-Enhanced-AR by mogelpeter) travel in this console's input stream, so every
-         * PC of a session carries them out alike: a frame with bit 30 carries 16 bits of a cheat message instead of the stylus */
-        uint32_t mod_cheats_out(uint32_t), mod_cheats_in(uint32_t);
-        uint32_t pressed = session_pack(g_keys_down, g_touch_down, g_touch_x, g_touch_y);
-        uint32_t v = mod_cheats_out(pressed);
-        if (session_running()) v = session_frame_input(g_frame, v);   /* lockstep: what was pressed `delay` frames ago, on every PC */
-        v = mod_cheats_in(v);
-        if (session_running() || v != pressed) session_unpack(v, &g_keys_down, &g_touch_down, &g_touch_x, &g_touch_y);
-        if (v != pressed && !session_running()) { void research_taint(const char*); research_taint("a cheat was used"); }   /* (a replay wouldn't have it) */
-    }
+    /* The left stick is a D-pad. (No stick walking or right-stick camera: those read
+     * DQIX's memory, and the camera stays the game's own; see README, design rules.) */
+    if (g_fe_touch) { g_touch_down = 1; g_touch_x = g_fe_tx; g_touch_y = g_fe_ty; }
+    else g_keys_down |= g_fe_stick_keys;
     record(g_keys_down, g_touch_down, g_touch_x, g_touch_y);
 }
 

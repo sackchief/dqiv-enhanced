@@ -17,7 +17,7 @@ endif
 
 RT = $(filter-out runtime/frontend_%.c runtime/stub_runtime.c,$(wildcard runtime/*.c)) runtime/frontend_$(FRONTEND).c
 ifeq ($(OS),Windows_NT)
-SYS_LIBS =
+SYS_LIBS = -lshell32
 else
 SYS_LIBS = -lpthread
 endif
@@ -27,7 +27,7 @@ GEN7OBJ = $(patsubst $(GEN7)/%.c,$(OBJ)/gen7/%.o,$(wildcard $(GEN7)/*.c))
 RTOBJ = $(patsubst runtime/%.c,$(OBJ)/rt/%.o,$(RT))
 
 $(OUT): $(GENOBJ) $(GEN7OBJ) $(RTOBJ)
-	$(CC) -o $@ $^ $(SDL_LIBS) -lm $(SYS_LIBS) $(LDFLAGS)
+	$(CC) -o $@ $^ $(RES) $(SDL_LIBS) -lm $(SYS_LIBS) $(LDFLAGS)
 
 $(OBJ)/gen/%.o: $(GEN)/%.c runtime/cpu.h
 	@mkdir -p $(dir $@)
@@ -39,7 +39,7 @@ $(OBJ)/gen7/%.o: $(GEN7)/%.c runtime/cpu.h
 
 $(OBJ)/rt/%.o: runtime/%.c runtime/nds.h runtime/cpu.h runtime/coro.h runtime/frontend.h
 	@mkdir -p $(dir $@)
-	$(CC) -O2 -g -Wall -Wextra -Wno-unused-parameter $(PORTABLE) -ftrivial-auto-var-init=zero $(DEFS) -Iruntime -I$(GEN) -c $< -o $@
+	$(CC) -O2 -g -Wall -Wextra -Wno-unused-parameter $(PORTABLE) -ftrivial-auto-var-init=zero $(DEFS) $(SDL_CFLAGS) -Iruntime -I$(GEN) -c $< -o $@
 
 clean:
 	rm -rf $(OBJ) $(OUT)

@@ -250,7 +250,11 @@ int wifi_snap_idle(void);
 static unsigned long long g_wifi_busy_frame;                  /* the last frame the radio was what kept a snapshot from being taken */
 static int moment_ok(void) {
     if (!wifi_snap_idle()) { g_wifi_busy_frame = g_frame; return 0; }
-    return g_c9.halted && g_c7.halted && g_c9.irq_depth == 0 && g_c7.irq_depth == 0 && g_vcount >= 216 && !g_shadow && threads_snap_ok();
+    /* DQIX does its frame's work at the start of the frame and waits late in it; DQ IV works in
+     * VBlank and waits through the visible lines. Either way, a line where both wait (the 3D
+     * picture of the frame drawn at line 192, the next not started). */
+    int line_ok = g_vcount >= 216 || (g_vcount >= 8 && g_vcount < 184);
+    return g_c9.halted && g_c7.halted && g_c9.irq_depth == 0 && g_c7.irq_depth == 0 && line_ok && !g_shadow && threads_snap_ok();
 }
 
 uint64_t g_snap_loaded_at;                                                    /* the frame a snapshot was last loaded at (0: none): report.c says so */

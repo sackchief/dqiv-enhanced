@@ -1,10 +1,12 @@
 #!/bin/sh
-# Build the game from your own ROM (Linux, or MSYS2 on Windows):
-#   tools/build-game.sh <your DQ IV ROM.nds> [FRONTEND=none|sdl]
-# Everything made from the ROM goes to build/ and stays on your PC: never share it.
+# Build the game from your own ROM (MSYS2 UCRT64 on Windows, or Linux with gcc, make, python3, SDL2):
+#   tools/build-game.sh <your DQ IV ROM.nds>
+# Makes game/ (the playable game: dqiv.exe or dqiv, with its data) and ./dqiv-headless
+# (no window: tests). Everything made from the ROM stays on your PC: never share it.
+#   ONLY=headless  skips the window build (tests).
 set -e
 cd "$(dirname "$0")/.."
-ROM=$1; FRONTEND=${FRONTEND:-none}
+ROM=$1
 PY=python3; command -v $PY >/dev/null 2>&1 || PY=python
 [ -f "$ROM" ] || { echo "usage: tools/build-game.sh <rom.nds>"; exit 2; }
 SUM=$(sha1sum "$ROM" | cut -d' ' -f1)
@@ -12,14 +14,91 @@ VER=""
 for f in games/dqiv/*/rom.sha1; do
     if [ "$(cut -d' ' -f1 "$f")" = "$SUM" ]; then VER=$(basename "$(dirname "$f")"); fi
 done
-[ -n "$VER" ] || { echo "This ROM isn't a version the project knows (sha1 $SUM). It needs a clean, unpatched dump:"; cat games/dqiv/*/rom.sha1; exit 1; }
-echo "ROM: $VER"
+[ -n "$VER" ] || { echo "This ROM isn't a version the project knows (sha1 $SUM). It needs a clean, unpatched dump of:"; cut -d' ' -f3- games/dqiv/*/rom.sha1; exit 1; }
+echo "== ROM: $VER"
 mkdir -p build
-cp "$ROM" build/dqiv.nds
-$PY tools/extract_rom.py build/dqiv.nds build/extract
+cmp -s "$ROM" build/dqiv.nds 2>/dev/null || cp "$ROM" build/dqiv.nds
+
+echo "== Translating the game's code to C"
+$PY tools/extract_rom.py build/dqiv.nds build/extract > build/extract.log
 $PY tools/find_sdk.py build/extract build/sdk > build/sdk.log
 $PY recomp/build.py --extract build/extract --config games/dqiv/$VER/arm9 --out build/gen --hle build/sdk/hle.txt > build/recomp.log
-cp build/sdk/sdk_config.c build/gen/
+cmp -s build/sdk/sdk_config.c build/gen/sdk_config.c 2>/dev/null || cp build/sdk/sdk_config.c build/gen/
 $PY recomp/arm7.py --extract build/extract --out build/gen7 --hle build/sdk/hle7.txt > build/recomp7.log
-make -f build.mk -j"$(nproc 2>/dev/null || echo 2)" FRONTEND=$FRONTEND
-echo "Built ./dqiv. Run: ./dqiv build/dqiv.nds build/extract [frames] [log level] [save file]"
+
+# A change to the runtime: compile it again (an update can leave files older than the last build).
+mkdir -p build/obj
+RTSUM=$(cat build.mk runtime/* 2>/dev/null | cksum | tr -s ' ' '-')
+[ "$(cat build/obj/runtime-sum.txt 2>/dev/null)" = "$RTSUM" ] || rm -rf build/obj/rt
+JOBS=$(nproc 2>/dev/null || echo 4)
+mk() {
+    make "$@" > build/build.log 2>&1; echo $? > build/.make-rc
+    rc=$(cat build/.make-rc 2>/dev/null || echo 1)
+    if [ "$rc" != 0 ]; then
+        echo; echo "== What stopped it (all of it is in build/build.log):"
+        grep -E "error|undefined reference|No rule to make" build/build.log | grep -vE "^make.*Error [0-9]|warning" | head -25
+        exit "$rc"
+    fi
+}
+echo "== Compiling (the first time takes a while; later builds only redo what changed)"
+case "$(uname -s)" in MINGW*|MSYS*) WIN=1 ;; *) WIN= ;; esac
+if [ -n "$WIN" ]; then
+    mk -j"$JOBS" -f build.mk OS=Windows_NT FRONTEND=none OUT=dqiv-headless.exe LDFLAGS="-static-libgcc -Wl,--stack,67108864"
+else
+    mk -j"$JOBS" -f build.mk FRONTEND=none OUT=dqiv-headless
+fi
+echo "$RTSUM" > build/obj/runtime-sum.txt
+[ "$ONLY" = headless ] && { echo "Built ./dqiv-headless."; exit 0; }
+
+# The window build, into game/ with what it needs next to it
+mkdir -p game/data
+if [ -n "$WIN" ]; then
+    RES=
+    if command -v windres >/dev/null 2>&1; then          # the exe's details and icon (antivirus programs trust a program that says what it is)
+        mkdir -p build/icon
+        ver=$(sed -n 's/^#define DQIV_VERSION "\(.*\)"/\1/p' runtime/version.h)
+        nums=$(printf '%s' "$ver" | tr -c '0-9' ' ' | awk '{ printf "%d,%d,%d,0", $1, $2, $3 }')
+        icon=; $PY tools/rom_icon.py build/dqiv.nds build/icon/dqiv.ico && icon='1 ICON "dqiv.ico"'
+        cat > build/icon/dqiv.rc <<RC
+$icon
+1 VERSIONINFO
+FILEVERSION $nums
+PRODUCTVERSION $nums
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "DQ IV Recomp (github.com/sackchief/dqiv-recomp)"
+      VALUE "FileDescription", "Dragon Quest IV"
+      VALUE "FileVersion", "$ver"
+      VALUE "InternalName", "dqiv"
+      VALUE "LegalCopyright", "DQ IV Recomp contributors. Dragon Quest IV: Square Enix."
+      VALUE "OriginalFilename", "dqiv.exe"
+      VALUE "ProductName", "DQ IV Recomp"
+      VALUE "ProductVersion", "$ver"
+      VALUE "Comments", "Built on this PC from the player's own copy of the game."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+RC
+        (cd build/icon && windres dqiv.rc -O coff -o dqiv_res.o) && RES=build/icon/dqiv_res.o
+    fi
+    mk -j"$JOBS" -f build.mk OS=Windows_NT FRONTEND=sdl OUT=game/dqiv.exe SDL_CFLAGS="$(sdl2-config --cflags)" SDL_LIBS="-lSDL2" \
+         RES="$RES" LDFLAGS="-static-libgcc -Wl,--stack,67108864"
+    cp /ucrt64/bin/SDL2.dll game/
+    EXE=game/dqiv.exe
+else
+    mk -j"$JOBS" -f build.mk FRONTEND=sdl OUT=game/dqiv SDL_CFLAGS="$(sdl2-config --cflags)" SDL_LIBS="$(sdl2-config --libs)"
+    EXE=game/dqiv
+fi
+cmp -s build/dqiv.nds game/data/dqiv.nds 2>/dev/null || cp build/dqiv.nds game/data/dqiv.nds
+rm -rf game/data/code; cp -r build/extract game/data/code
+echo
+echo "Built $EXE. Play: run it (saves go to game/dqiv.sav, settings to game/settings.ini)."

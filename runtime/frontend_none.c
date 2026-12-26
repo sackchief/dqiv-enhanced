@@ -6,6 +6,7 @@
 #include "nds.h"
 #include "frontend.h"
 #include "gpu3d.h"
+#include "snapshot.h"
 
 /* DQIV_NO3D: build 3D frames but do not draw them (measures what a GPU renderer leaves on the CPU). */
 static void null_vblank(void) {}
@@ -98,7 +99,21 @@ static void pace(void) {
 
 
 
+/* tests: DQIV_SNAP_TAKE=frame,path writes a snapshot at that frame; DQIV_SNAP_LOAD=path starts from one */
+static void snap_tests(void) {
+    static int init; static long long take_at = -1; static char take_path[512], load_path[512];
+    if (!init) {
+        init = 1;
+        const char* t = getenv("DQIV_SNAP_TAKE"); if (t) sscanf(t, "%lld,%511s", &take_at, take_path);
+        const char* l = getenv("DQIV_SNAP_LOAD"); if (l) { snprintf(load_path, sizeof load_path, "%s", l); snapshot_load(load_path, NULL); }
+    }
+    if (take_at >= 0 && (long long)g_frame == take_at) snapshot_take(take_path);
+    static unsigned seen; SnapResult r; unsigned n = snapshot_result(&r);
+    if (n != seen) { seen = n; fprintf(stderr, "snapshot: %s %s (frame %llu)\n", r.ok ? "ok" : "FAILED", r.msg, (unsigned long long)g_frame); }
+}
+
 void frontend_frame(void) {
+    snap_tests();
     frame_time();
     pace();
     int16_t buf[2048 * 2];
