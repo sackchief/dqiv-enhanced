@@ -83,7 +83,14 @@ void music_pxi(uint32_t v) { (void)v; }
 void music_mix(int32_t* l, int32_t* r) { (void)l; (void)r; }
 void music_stop_all(void) {}
 
-/* ---- save slots (saveslots.c): the one save file named on the command line */
-static const char* g_save_path;
-void slots_init(const char* base) { g_save_path = base; }
-const char* slots_boot_path(void) { return g_save_path; }
+
+/* ---- HD text's letters (text_hd_glyphs.c): none (gl_render.c asks for them) */
+#include "text_hd_glyphs.h"
+void txg_load_fonts(const char* dir) { (void)dir; }
+int txg_render(int font, int index, uint8_t* cell) { (void)font; (void)index; (void)cell; return 0; }
+int txg_texture_hd(uint32_t ti, uint32_t pl, const uint8_t* rgba, int w, int h, uint8_t* out) { (void)ti; (void)pl; (void)rgba; (void)w; (void)h; (void)out; return 0; }
+void txg_forget_cells(void) {}
+int txg_texture_label(uint32_t ti, uint32_t pl, const uint8_t* rgba, int w, int h, int label, int bx, int by, uint8_t* out) {
+    (void)ti; (void)pl; (void)rgba; (void)w; (void)h; (void)label; (void)bx; (void)by; (void)out; return 0; }
+int tx_tex_any(uint32_t teximage_param) { (void)teximage_param; return 0; }
+int tx_label_texture(uint32_t teximage_param, int* bx, int* by) { (void)teximage_param; (void)bx; (void)by; return -1; }

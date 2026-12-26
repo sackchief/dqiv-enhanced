@@ -15,11 +15,16 @@ ifeq ($(shell uname -s),Darwin)
 PORTABLE += -D_XOPEN_SOURCE=700 -D_DARWIN_C_SOURCE
 endif
 
-RT = $(filter-out runtime/frontend_%.c runtime/stub_runtime.c,$(wildcard runtime/*.c)) runtime/frontend_$(FRONTEND).c
+# (the window's own parts need SDL: only in the window build)
+RT_SDL = runtime/gl_render.c runtime/winui.c runtime/controls.c runtime/stb_impl.c runtime/update.c
+RT = $(filter-out runtime/frontend_%.c runtime/stub_runtime.c $(RT_SDL),$(wildcard runtime/*.c)) runtime/frontend_$(FRONTEND).c
+ifeq ($(FRONTEND),sdl)
+RT += $(RT_SDL)
+endif
 ifeq ($(OS),Windows_NT)
-SYS_LIBS = -lshell32
+SYS_LIBS = -lshell32 -lcomdlg32 -lopengl32 -lwinhttp
 else
-SYS_LIBS = -lpthread
+SYS_LIBS = -lpthread -lGL
 endif
 
 GENOBJ = $(patsubst $(GEN)/%.c,$(OBJ)/gen/%.o,$(wildcard $(GEN)/*.c))

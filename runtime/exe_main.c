@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "version.h"
+void report_write(const char* reason);
+void backup_flush(void);
 #ifdef _WIN32
 #include <windows.h>
 #include <direct.h>
@@ -41,6 +43,17 @@ static LONG WINAPI crash_note(EXCEPTION_POINTERS* e) {
     fprintf(stderr, "\n*** crashed: exception %08lx at %s+0x%llx (%s)\n", (unsigned long)e->ExceptionRecord->ExceptionCode, name,
             (unsigned long long)((char*)at - (char*)m), DQIV_VERSION);
     fflush(stderr);
+    /* a bug report too, if the program is still able to write one, and a word on screen */
+    static int once; if (once++) return EXCEPTION_CONTINUE_SEARCH;
+    char reason[300], text[900];
+    snprintf(reason, sizeof reason, "crash: exception %08lx at %s+0x%llx", (unsigned long)e->ExceptionRecord->ExceptionCode, name,
+             (unsigned long long)((char*)at - (char*)m));
+    backup_flush();
+    report_write(reason);
+    { extern char g_report_last_dir[];
+      snprintf(text, sizeof text, "DQIV Enhanced crashed (%s).\n\nA bug report was saved in the game folder:\n%s\n\nPlease send it, "
+               "with last-run.log. Your save file is as it was at the last save.", reason, g_report_last_dir[0] ? g_report_last_dir : "(it couldn't be written)"); }
+    MessageBoxA(NULL, text, "DQIV Enhanced - crash", MB_OK | MB_ICONERROR);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 #endif

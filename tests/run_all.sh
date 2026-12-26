@@ -5,4 +5,5 @@ rc=0
 tests/boot_title.sh || rc=1
 tests/new_game.sh || rc=1
 tests/party_chat.sh || rc=1
+tests/report_replay.sh || rc=1
 exit $rc

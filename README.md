@@ -20,9 +20,36 @@ Its first feature is **party chat**, which was cut from the Western DS release. 
 
 ## Playing on Windows
 
-Double-click **`BUILD.bat`**. It asks for your ROM once, or takes the first `.nds` in a `rom` folder. It builds the game with the same MSYS2 tools as DQIX Enhanced, which it installs if they're missing. Then play **`game\dqiv.exe`**. F1 in the game lists the controls, and `game\settings.ini` keeps your choices.
+Double-click **`Install DQIV Enhanced.bat`**. A window walks you through it: choose your ROM, where to put the game and which shortcuts to make. Then it builds the game and offers to play. It also adds an uninstaller to Windows' list of apps.
 
-Controls: X = A, Z = B (party chat while walking), S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select, arrows = D-pad, and the mouse on the bottom screen is the stylus. Tab (hold) = fast, P = pause, F2 = layout, F9 = swap screens, F3 = window size, F11 = full screen, Ctrl+F5 / Ctrl+F7 = save / load state, F12 = screenshot, F10 = bug report.
+**`BUILD.bat`** does the same without the window. It asks for your ROM once, or takes the first `.nds` in a `rom` folder. Both build with the same MSYS2 tools as DQIX Enhanced, which they install if they're missing. Then play **`game\dqiv.exe`**.
+
+**Controls:** X = A, Z = B (party chat while walking), S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select, arrows = D-pad, and the mouse on the bottom screen is the stylus. A controller works too, by position like a DS: the right face button is A.
+- Tab: fast forward on and off, with ▶▶▶ in the corner. For hold-only, use Game > Fast forward only while held.
+- P: pause. Ctrl+R: reset.
+- F1: the controls list. F2: layout. F3: window size. F6: DS Lite screen. F9: swap screens. F11: full screen.
+- Ctrl+F5 / Ctrl+F7: save / load state. F12: screenshot. F10: bug report.
+
+Every key and button can be changed in **Game > Controls**, which writes `controls.ini`.
+
+**The menu bar (Windows):**
+- **Game:**
+  - save states;
+  - save slots: up to ten adventures side by side, and *Use a save file* for one from an emulator or a DS;
+  - reset, pause, controls, screenshots.
+- **Screen:**
+  - Classic;
+  - the DS Lite screen;
+  - the four layouts, swap, gap, sharp scaling, window size, full screen.
+- **Sound:** a volume window, louder, quieter and mute.
+- **Help:**
+  - the controls list;
+  - bug reports;
+  - *Check for updates*: stable or nightly, installed and built again from your ROM, keeping your saves and settings.
+
+**Graphics:** **Classic** shows every frame as a DS draws it. DQIX Enhanced's **Enhanced** mode, with sharper 3D drawn on the graphics card, isn't ready for DQ IV yet. This game never shows its 3D directly: it copies each 3D picture into video memory first (display capture), and Enhanced has to learn to make those copies at high resolution. Until then the menu shows it greyed out.
+
+**Bug reports:** F10 saves a bug report (a zip) in the `reports` folder, and says where. If the game stops by itself, it saves one too. Send the zip with a few words: it replays the moment exactly.
 
 ## Saves
 

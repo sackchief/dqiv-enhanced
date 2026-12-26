@@ -6,7 +6,8 @@
  *   input.txt       every button / touch since launch (DQIV_INPUT_FILE syntax)
  *   boot.sav        the save file as it was at launch (absent if there was none)
  *   now.sav         the save file at the time of the report
- *   info.txt        frame, clock start, reason, build, how to replay
+ *   info.txt        frame, clock start, reason, build, where the game is, how to replay
+ *   settings.txt    the window's settings.ini
  *   log.txt         the last log lines */
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,8 +71,10 @@ static FILE* open_in(const char* dir, const char* name, const char* mode) {
 }
 
 void (*g_report_perf)(FILE* f);                         /* frontend: recent frame timings */
+extern void (*g_report_game)(FILE* f);                  /* partychat.c: where the game is (chapter, party chat) */
 
 char g_report_last_dir[300];                            /* the folder of the newest report */
+void (*g_fatal_notice)(const char* msg, const char* dir); /* frontend: tell the player the game stopped, and where the report is */
 
 void report_write(const char* reason) {
     static int busy;
@@ -92,7 +95,11 @@ void report_write(const char* reason) {
     if ((f = open_in(dir, "boot.sav", "wb"))) { had_boot_save = backup_write_boot(f); fclose(f); }
     if (!had_boot_save) { snprintf(path, sizeof path, "%s/boot.sav", dir); remove(path); }
     if ((f = open_in(dir, "now.sav", "wb"))) { backup_write_now(f); fclose(f); }
-    if ((f = open_in(dir, "wireless.bin", "wb"))) { firmware_write_wireless(f); fclose(f); }
+    if ((f = open_in(dir, "settings.txt", "w"))) {            /* the window's settings, as they are now */
+        FILE* in = fopen("settings.ini", "r"); char l[256];
+        if (in) { while (fgets(l, sizeof l, in)) fputs(l, f); fclose(in); }
+        fclose(f);
+    }
     if ((f = open_in(dir, "info.txt", "w"))) {
         fprintf(f, "reason: %s\n", reason);
         fprintf(f, "frame: %llu\n", (unsigned long long)g_frame);
@@ -101,14 +108,11 @@ void report_write(const char* reason) {
         fprintf(f, "boot_save: %s\n", had_boot_save ? "yes" : "no (new game)");
         fprintf(f, "version: %s (%s)\n", DQIV_VERSION, DQIV_VERSION_DATE);
         fprintf(f, "built: %s %s\n", __DATE__, __TIME__);
-        fprintf(f, "wireless: %s%s%s\n", g_wireless.online ? "connected, DNS " : "off", g_wireless.online ? g_wireless.dns : "",
-                g_wireless.mac_set ? "" : " (default MAC)");
-        if (g_wireless.mac_set) fprintf(f, "mac: %02x:%02x:%02x:%02x:%02x:%02x\n", g_wireless.mac[0], g_wireless.mac[1],
-                                        g_wireless.mac[2], g_wireless.mac[3], g_wireless.mac[4], g_wireless.mac[5]);
-        fprintf(f, "\nreplay: copy boot.sav (if any) to a save file, then run\n"
-                   "  DQIV_RTC=%lld DQIV_UTC_OFFSET=%lld DQIV_INPUT_FILE=input.txt dqix <rom> <extract> %llu 1 <save file>\n",
+        if (g_report_game) { fputs("\n", f); g_report_game(f); }
+        fprintf(f, "\nreplay: tools/replay-report.sh <this folder>, or copy boot.sav (if any) to a save file and run\n"
+                   "  DQIV_RTC=%lld DQIV_UTC_OFFSET=%lld DQIV_INPUT_FILE=input.txt DQIV_PARTYCHAT=build/partychat \\\n"
+                   "  ./dqiv-headless build/dqiv.nds build/extract %llu 1 <save file>\n",
                 (long long)rtc_base(), (long long)rtc_utc_offset(), (unsigned long long)g_frame + 1);
-        fprintf(f, "  in this folder (it reads wireless.bin from here)%s\n", g_wireless.mac_set ? ", with DQIV_MAC set to the mac line" : "");
         { extern uint64_t g_snap_loaded_at;                       /* snapshot.c */
           if (g_snap_loaded_at) fprintf(f, "  (a snapshot was loaded at frame %llu: the replay from the start doesn't reach this moment)\n", (unsigned long long)g_snap_loaded_at); }
         fclose(f);
@@ -183,7 +187,7 @@ int zip_folder(const char* dir, const char* const* names, int nnames, const char
 
 int report_zip(const char* dir, int with_saves, char* out, size_t outn) {
     static const char* names[] = { "description.txt", "info.txt", "screenshot.bmp", "window.png", "display.txt", "input.txt",
-                                   "log.txt", "perf.txt", "wireless.bin", "boot.sav", "now.sav" };
+                                   "log.txt", "perf.txt", "settings.txt", "boot.sav", "now.sav" };
     const char* use[16]; int n = 0;
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) if (with_saves || !strstr(names[i], ".sav")) use[n++] = names[i];
     snprintf(out, outn, "%s.zip", dir);

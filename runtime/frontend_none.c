@@ -114,6 +114,10 @@ static void snap_tests(void) {
 
 void frontend_frame(void) {
     snap_tests();
+    {   /* tests: DQIV_REPORT_AT=frame writes a bug report then, as F10 would */
+        static long long at = -2; if (at == -2) { const char* e = getenv("DQIV_REPORT_AT"); at = e ? atoll(e) : -1; }
+        if (at >= 0 && (long long)g_frame == at) report_write("DQIV_REPORT_AT (test)");
+    }
     frame_time();
     pace();
     int16_t buf[2048 * 2];

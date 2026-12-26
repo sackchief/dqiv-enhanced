@@ -25,6 +25,15 @@
 #include "frontend.h"
 #include "snapshot.h"
 #include "version.h"
+#include "controls.h"
+#include "winui.h"
+#include "saveslots.h"
+#include "gl_render.h"
+#include "update.h"
+#include "gpu3d.h"
+#include <math.h>
+extern int g_comp_gl;
+extern void (*g_report_capture)(uint32_t out[2][256 * 192]);
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
@@ -41,22 +50,13 @@ static const char* const k_layouts[LAY_COUNT] = { "stacked", "side_by_side", "la
 static const char* const k_layout_names[LAY_COUNT] = { "Stacked", "Side by side", "Top screen large", "Bottom screen large" };
 
 static struct {
-    int layout, swap, gap, integer, fullscreen, win_w, win_h, volume, pause_unfocused;
-} g_opt = { LAY_STACKED, 0, 0, 1, 0, 512, 768, 100, 0 };
+    int layout, swap, gap, integer, fullscreen, win_w, win_h, volume, pause_unfocused, fast_hold, mute, check_updates;
+} g_opt = { LAY_STACKED, 0, 0, 1, 0, 512, 768, 100, 0, 0, 0, 1 };
 
-enum { B_A, B_B, B_SELECT, B_START, B_RIGHT, B_LEFT, B_UP, B_DOWN, B_R, B_L, B_X, B_Y, B_COUNT };
-static const char* const k_bnames[B_COUNT] = { "a", "b", "select", "start", "right", "left", "up", "down", "r", "l", "x", "y" };
-static SDL_Scancode g_key[B_COUNT][2] = {
-    { SDL_SCANCODE_X }, { SDL_SCANCODE_Z }, { SDL_SCANCODE_RSHIFT, SDL_SCANCODE_BACKSPACE }, { SDL_SCANCODE_RETURN },
-    { SDL_SCANCODE_RIGHT }, { SDL_SCANCODE_LEFT }, { SDL_SCANCODE_UP }, { SDL_SCANCODE_DOWN },
-    { SDL_SCANCODE_W }, { SDL_SCANCODE_Q }, { SDL_SCANCODE_S }, { SDL_SCANCODE_A },
-};
-static const SDL_GameControllerButton k_pad[B_COUNT] = {
-    SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START,
-    SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN,
-    SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X,
-};
+enum { B_A, B_B, B_SELECT, B_START, B_RIGHT, B_LEFT, B_UP, B_DOWN, B_R, B_L, B_X, B_Y, B_COUNT };   /* the DS's key bits */
+/* Keys and controller buttons: controls.c (controls.ini; Game > Controls on Windows). */
 
+static int g_classic = 1, g_res3d, g_smooth, g_lcd, g_fast_badge = 1;   /* graphics (settings.ini) */
 static const char* const k_settings = "settings.ini";
 
 static void trim(char* s) {
@@ -83,14 +83,14 @@ static void load_settings(void) {
         else if (!strcmp(key, "window_height")) g_opt.win_h = atoi(val);
         else if (!strcmp(key, "volume")) g_opt.volume = atoi(val);
         else if (!strcmp(key, "pause_when_unfocused")) g_opt.pause_unfocused = atoi(val) != 0;
-        else if (!strncmp(key, "key_", 4)) {
-            for (int i = 0; i < B_COUNT; i++) if (!strcmp(key + 4, k_bnames[i])) {
-                char* comma = strchr(val, ',');
-                if (comma) { *comma = 0; char* v2 = comma + 1; trim(v2); g_key[i][1] = SDL_GetScancodeFromName(v2); }
-                else g_key[i][1] = SDL_SCANCODE_UNKNOWN;
-                trim(val); g_key[i][0] = SDL_GetScancodeFromName(val);
-            }
-        }
+        else if (!strcmp(key, "mute")) g_opt.mute = atoi(val) != 0;
+        else if (!strcmp(key, "check_updates")) g_opt.check_updates = atoi(val) != 0;
+        else if (!strcmp(key, "graphics")) g_classic = strcmp(val, "enhanced") != 0;
+        else if (!strcmp(key, "resolution_3d")) g_res3d = !strcmp(val, "auto") ? 0 : atoi(val);
+        else if (!strcmp(key, "smooth_textures")) g_smooth = atoi(val) != 0;
+        else if (!strcmp(key, "dslite_screen")) g_lcd = atoi(val) != 0;
+        else if (!strcmp(key, "fast_forward_sign")) g_fast_badge = atoi(val) != 0;
+        else if (!strcmp(key, "fast_forward")) g_opt.fast_hold = !strcmp(val, "hold");
     }
     fclose(f);
     if (g_opt.volume < 0) g_opt.volume = 0;
@@ -105,18 +105,25 @@ static void save_settings(void) {
     fprintf(f, "# DQIV Enhanced settings (written when the game closes)\n[screen]\n");
     fprintf(f, "layout = %s\nswap_screens = %d\nscreen_gap = %d\ninteger_scaling = %d\nfullscreen = %d\nwindow_width = %d\nwindow_height = %d\n",
             k_layouts[g_opt.layout], g_opt.swap, g_opt.gap, g_opt.integer, g_opt.fullscreen, g_opt.win_w, g_opt.win_h);
+    fprintf(f, "\n[graphics]\n# classic: as the DS draws it; enhanced: the 3D on the graphics card, sharper (F5)\ngraphics = %s\n", g_classic ? "classic" : "enhanced");
+    if (g_res3d) fprintf(f, "resolution_3d = %d\n", g_res3d); else fprintf(f, "resolution_3d = auto\n");
+    fprintf(f, "smooth_textures = %d\ndslite_screen = %d\nfast_forward_sign = %d\n", g_smooth, g_lcd, g_fast_badge);
     fprintf(f, "\n[sound]\nvolume = %d\n\n[game]\npause_when_unfocused = %d\n", g_opt.volume, g_opt.pause_unfocused);
-    fprintf(f, "\n[keys]\n# key names as SDL writes them (e.g. X, Return, Left Shift, Keypad 8); two keys: key_a = X, Space\n");
-    for (int i = 0; i < B_COUNT; i++) {
-        fprintf(f, "key_%s = %s", k_bnames[i], SDL_GetScancodeName(g_key[i][0]));
-        if (g_key[i][1]) fprintf(f, ", %s", SDL_GetScancodeName(g_key[i][1]));
-        fputc('\n', f);
-    }
+    fprintf(f, "mute = %d\n", g_opt.mute);
+    fprintf(f, "# look for a newer version on GitHub when the game starts (Windows)\ncheck_updates = %d\n", g_opt.check_updates);
+    fprintf(f, "# fast forward: toggle (Tab turns it on and off) or hold (only while Tab is held)\nfast_forward = %s\n", g_opt.fast_hold ? "hold" : "toggle");
+    fprintf(f, "# keys and controller buttons: controls.ini (Game > Controls)\n");
     fclose(f);
 }
 
 /* ---------------------------------------------------------------- state */
 static SDL_Window* g_win;
+static SDL_GLContext g_glctx;
+static int g_shot_window;
+static int g_gl;                        /* OpenGL 3.3 and the renderer started: Enhanced and the DS Lite screen exist */
+#ifdef _WIN32
+static HMENU g_gfx_res_menu;
+#endif
 static SDL_Renderer* g_ren;
 static SDL_Texture* g_tex[2];
 static SDL_AudioDeviceID g_audio;
@@ -237,10 +244,46 @@ static void set_fullscreen(int on) {
     SDL_SetWindowFullscreen(g_win, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);   /* borderless: no mode change */
 }
 
+/* ---------------------------------------------------------------- updates (from DQIX Enhanced: update.c) */
+/* Help > Check for updates: the newest stable and nightly on GitHub; the update downloads the
+ * project and builds the game again from your ROM (BUILD.bat), keeping saves and settings. */
+static void show_update(const UpdateInfo* u, int asked) {
+    char t[700];
+    if (!u->ok) { if (asked) { snprintf(t, sizeof t, "Couldn't look for updates: %s", u->error); SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Updates", t, g_win); } return; }
+    int nightly_here = strstr(DQIV_VERSION, "nightly") != NULL;
+    int new_stable = update_newer(u->stable, DQIV_VERSION), new_nightly = update_newer(u->nightly, DQIV_VERSION);
+    if (!asked && !(nightly_here ? new_nightly : new_stable)) return;   /* (at start: only news on your channel) */
+    snprintf(t, sizeof t, "You have %s.\n\nStable (tested): %s%s\nNightly (the newest work): %s%s\n\n"
+             "Updating downloads the new version and builds the game again from your ROM (a few minutes). "
+             "Your saves, settings and party chat stay; the old version is kept in update\\previous.",
+             DQIV_VERSION, u->stable[0] ? u->stable : "none yet", new_stable ? "  (newer)" : "", u->nightly, new_nightly ? "  (newer)" : "");
+    SDL_MessageBoxButtonData b[3]; int n = 0;
+    if (u->stable[0] && strcmp(u->stable, DQIV_VERSION)) b[n++] = (SDL_MessageBoxButtonData){ 0, 1, "Update to stable" };
+    if (strcmp(u->nightly, DQIV_VERSION)) b[n++] = (SDL_MessageBoxButtonData){ 0, 2, "Update to nightly" };
+    b[n++] = (SDL_MessageBoxButtonData){ SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Close" };
+    const SDL_MessageBoxData box = { SDL_MESSAGEBOX_INFORMATION, g_win, "Updates", t, n, b, NULL };
+    int which = 0;
+    if (SDL_ShowMessageBox(&box, &which) != 0 || !which) return;
+    char err[300];
+    backup_flush(); save_settings(); controls_save();
+    if (update_install(which == 1 ? "stable" : "main", which == 1 ? u->stable : u->nightly, err, sizeof err)) { g_quit = 1; return; }
+    snprintf(t, sizeof t, "The update couldn't start: %s", err);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Updates", t, g_win);
+}
+static void check_updates(void) { UpdateInfo u; update_check_now(&u); show_update(&u, 1); }
+
 /* ---------------------------------------------------------------- actions */
 static void screenshot(void) {
     MKDIR("screenshots");
     time_t t = time(NULL); struct tm* tm = localtime(&t);
+    if (g_gl && !g_classic) {                    /* Enhanced: the picture at the 3D's resolution, as a PNG */
+        char path[128]; strftime(path, sizeof path, "screenshots/dqiv-%Y%m%d-%H%M%S.png", tm);
+        int w, h; uint8_t* rgb = gl_read_full(&w, &h);
+        int stbi_write_png(char const* filename, int w, int h, int comp, const void* data, int stride_in_bytes);
+        if (rgb && stbi_write_png(path, w, h, 3, rgb, w * 3)) message("screenshot: %s", path); else message("screenshot failed");
+        free(rgb);
+        return;
+    }
     char path[128]; strftime(path, sizeof path, "screenshots/dqiv-%Y%m%d-%H%M%S.bmp", tm);
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 256, 384, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!s) return;
@@ -251,11 +294,41 @@ static void screenshot(void) {
     SDL_FreeSurface(s);
 }
 
+/* F10: a report folder (and one zip of it to send), and a word saying where it is. */
+extern char g_report_last_dir[];
+static void show_reports(const char* path) {
+#ifdef _WIN32
+    char d[MAX_PATH * 2]; GetCurrentDirectoryA(MAX_PATH, d);
+    char sel[MAX_PATH * 3]; snprintf(sel, sizeof sel, "/select,\"%s\\%s\"", d, path);
+    for (char* q = sel; *q; q++) if (*q == '/' && q > sel + 7) *q = '\\';
+    ShellExecuteA(NULL, "open", "explorer.exe", sel, NULL, SW_SHOWNORMAL);
+#else
+    (void)path;
+#endif
+}
 static void bug_report(void) {
     report_write("F10 in the game");
-    char out[512];
-    if (report_zip("reports", 1, out, sizeof out) == 0) message("bug report: %s", out);
-    else message("bug report written to the reports folder");
+    char out[512], text[1024];
+    int zipped = report_zip(g_report_last_dir, 1, out, sizeof out);
+    snprintf(text, sizeof text, "A bug report was saved:\n%s\n\nSend that file with a few words on what went wrong. It holds a screenshot, "
+             "your button presses since the game started and your save file, so the moment can be replayed exactly.\n\nShow it in its folder?",
+             zipped ? out : g_report_last_dir);
+    const SDL_MessageBoxButtonData buttons[] = { { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Show it" }, { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Close" } };
+    const SDL_MessageBoxData box = { SDL_MESSAGEBOX_INFORMATION, g_win, "DQIV Enhanced - bug report", text, 2, buttons, NULL };
+    int which = 0;
+    if (SDL_ShowMessageBox(&box, &which) == 0 && which == 1) show_reports(zipped ? out : g_report_last_dir);
+    message("bug report: %s", zipped ? out : g_report_last_dir);
+}
+
+/* The game stopped (rt_fatal): say so, and where the report is, before the window closes. */
+static void fatal_notice(const char* msg, const char* dir) {
+    char out[512], text[1400];
+    int zipped = dir[0] && report_zip(dir, 1, out, sizeof out);
+    snprintf(text, sizeof text, "The game ran into something it can't handle and has to stop:\n\n%s\n"
+             "A bug report was saved:\n%s\n\nPlease send that file. Your save file is as it was at the last save.",
+             msg, zipped ? out : (dir[0] ? dir : "(none)"));
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "DQIV Enhanced - the game stopped", text, g_win);
+    if (dir[0]) show_reports(zipped ? out : dir);
 }
 
 static const char k_state[] = "states/quick.state";
@@ -282,14 +355,276 @@ static void about(void) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "About DQIV Enhanced", t, g_win);
 }
 
+/* ---------------------------------------------------------------- graphics: Classic / Enhanced (gfx_*)
+ * As in DQIX Enhanced: Classic is every frame as a DS draws it (the software renderer);
+ * Enhanced draws the 3D on the graphics card (gl_render.c) at a higher resolution. Both show
+ * the screens through OpenGL, which also gives the DS Lite screen (F6). Without OpenGL 3.3
+ * only Classic exists (shown with SDL's renderer). The screens' layout is the same in both:
+ * nothing is merged, widened or zoomed; only the 3D gets sharper.
+ *
+ * DQ IV: Enhanced isn't offered yet. The game never shows its 3D directly: each frame it draws
+ * the 3D, copies the picture into video memory (display capture) and both screens show those
+ * copies. DQIX's renderer sharpens 3D that is shown directly, so here it would show nothing;
+ * Enhanced needs the capture made at the 3D's resolution too (docs/STATE.md). Until then
+ * k_enhanced_ready stays 0 and the game is Classic, through OpenGL (for the DS Lite screen). */
+static const int k_enhanced_ready = 0;
+static const int k_res_steps[] = { 0, 2, 3, 4, 6, 8, 12 };              /* 0: automatic (as sharp as the window shows it) */
+static void apply_mode(void) {
+    if (!g_gl || !k_enhanced_ready) g_classic = 1;
+    if (g_classic) { g_renderer3d = NULL; g_comp_gl = 0; g_report_capture = NULL; }
+    else { g_renderer3d = gl_renderer3d(); g_comp_gl = 1; g_report_capture = gl_read_screens; }
+    g_renderer3d_verify = getenv("DQIV_GL_VERIFY") != NULL;   /* (tests: the software renderer runs too) */
+}
+static void gfx_action(int a) {
+    switch (a) {
+    case CA_MODE:
+        if (!k_enhanced_ready) { message("Enhanced isn't ready for DQ IV yet: Classic only for now"); break; }
+        if (!g_gl) { message("Enhanced needs OpenGL 3.3, which this PC's graphics don't offer"); break; }
+        g_classic = !g_classic; apply_mode(); message(g_classic ? "Classic: as the DS draws it" : "Enhanced: sharper 3D"); break;
+    case CA_RES3D: {
+        if (!g_gl || !k_enhanced_ready) break;
+        int i = 0, n = (int)(sizeof k_res_steps / sizeof k_res_steps[0]);
+        while (i < n && k_res_steps[i] != g_res3d) i++;
+        g_res3d = k_res_steps[(i + 1) % n];
+        if (g_res3d > gl_render_max_scale()) g_res3d = 0;
+        if (g_res3d) { gl_render_set_scale(g_res3d); message("3D resolution %dx%s", g_res3d, g_classic ? " (Enhanced only: F5)" : ""); }
+        else message("3D resolution: automatic%s", g_classic ? " (Enhanced only: F5)" : "");
+        break; }
+    case CA_LCD:
+        if (!g_gl) { message("the DS Lite screen needs OpenGL 3.3"); break; }
+        g_lcd = !g_lcd; message(g_lcd ? "DS Lite screen" : "plain screen"); break;
+    }
+}
+/* Automatic resolution: enough for the window (as DQIX does it: 1.5 times what's shown, up to 6x). */
+static void auto_scale(float sc) {
+    if (!g_gl || g_classic || g_res3d) return;
+    int want = (int)ceilf(sc * 1.5f - 0.05f), sharp = (int)ceilf(sc - 0.05f), top = gl_render_max_scale();
+    if (want > 6 && want > sharp) want = sharp > 6 ? sharp : 6;
+    if (want < 2) want = 2;
+    if (want > top) want = top;
+    static int pending, frames;
+    if (want == gl_render_scale()) { pending = frames = 0; return; }
+    if (want != pending) { pending = want; frames = 0; return; }
+    if (++frames >= 30) { gl_render_set_scale(want); pending = frames = 0; }
+}
+/* The screens in the window, for gl_present: the same places as the software path (place()). */
+static void gl_layout(GlPresent* v, int ww, int wh) {
+    memset(v, 0, sizeof *v);
+    place(ww, wh);
+    v->win_w = ww; v->win_h = wh;
+    v->cw = (float)ww; v->ch = (float)wh; v->sc = 1; v->ox = v->oy = 0;          /* (the canvas is the window: g_dst is in its pixels) */
+    float* r[2] = { v->top, v->bot };
+    for (int i = 0; i < 2; i++) { r[i][0] = (float)g_dst[i].x; r[i][1] = (float)g_dst[i].y; r[i][2] = (float)g_dst[i].w; r[i][3] = (float)g_dst[i].h; }
+    v->topx[0] = v->botx[0] = 0; v->topx[1] = v->botx[1] = 256;
+    v->lcd = g_lcd; v->lcd_color = 1; v->grid = 1; v->ghost = 1; v->backlight = 0.78f;
+    if (g_fast && g_fast_badge) {                                       /* fast forward: three arrows in the bottom left */
+        const SDL_Rect* s = &g_dst[g_dst[1].y >= g_dst[0].y ? 1 : 0];
+        float bh = fmaxf(16.0f, (float)s->h * 0.06f), m = fmaxf(8.0f, (float)s->h * 0.03f);
+        v->badge[0] = (float)s->x + m; v->badge[1] = (float)(s->y + s->h) - m - bh; v->badge[2] = bh * 1.8f; v->badge[3] = bh;
+    }
+}
+#ifdef _WIN32
+enum { M_CLASSIC = 190, M_ENHANCED, M_RES0, M_SMOOTH = M_RES0 + 10, M_LCD };
+static void gfx_menu_items(HMENU m) {
+    AppendMenuA(m, MF_STRING, M_CLASSIC, "Classic (as the DS draws it)");
+    AppendMenuA(m, MF_STRING, M_ENHANCED, k_enhanced_ready ? "Enhanced (sharper 3D)\tF5" : "Enhanced (sharper 3D): not ready for DQ IV yet");
+    HMENU res = CreatePopupMenu();
+    for (int i = 0; i < (int)(sizeof k_res_steps / sizeof k_res_steps[0]); i++) {
+        char t[48]; if (k_res_steps[i]) snprintf(t, sizeof t, "%dx", k_res_steps[i]); else snprintf(t, sizeof t, "Automatic");
+        AppendMenuA(res, MF_STRING, M_RES0 + i, t);
+    }
+    if (k_enhanced_ready) {
+        AppendMenuA(m, MF_POPUP, (UINT_PTR)res, "Enhanced: 3D resolution\tF4");
+        AppendMenuA(m, MF_STRING, M_SMOOTH, "Enhanced: smooth textures");
+    }
+    AppendMenuA(m, MF_STRING, M_LCD, "DS Lite screen\tF6");
+    AppendMenuA(m, MF_SEPARATOR, 0, NULL);
+    g_gfx_res_menu = res;
+}
+static void gfx_menu_checks(HMENU m) {
+    CheckMenuItem(m, M_CLASSIC, g_classic ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(m, M_ENHANCED, !g_classic ? MF_CHECKED : MF_UNCHECKED);
+    EnableMenuItem(m, M_ENHANCED, g_gl && k_enhanced_ready ? MF_ENABLED : MF_GRAYED);
+    EnableMenuItem(m, M_LCD, g_gl ? MF_ENABLED : MF_GRAYED);
+    CheckMenuItem(m, M_SMOOTH, g_smooth ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(m, M_LCD, g_lcd ? MF_CHECKED : MF_UNCHECKED);
+    for (int i = 0; i < (int)(sizeof k_res_steps / sizeof k_res_steps[0]); i++)
+        CheckMenuItem(g_gfx_res_menu, M_RES0 + i, k_res_steps[i] == g_res3d ? MF_CHECKED : MF_UNCHECKED);
+}
+#endif
+static int gfx_command(int id) {
+#ifdef _WIN32
+    if (id == M_CLASSIC) { if (!g_classic) gfx_action(CA_MODE); return 1; }
+    if (id == M_ENHANCED) { if (g_classic) gfx_action(CA_MODE); return 1; }
+    if (id == M_SMOOTH) { g_smooth = !g_smooth; if (g_gl) gl_set_smooth(g_smooth); return 1; }
+    if (id == M_LCD) { gfx_action(CA_LCD); return 1; }
+    if (id >= M_RES0 && id < M_RES0 + (int)(sizeof k_res_steps / sizeof k_res_steps[0])) {
+        g_res3d = k_res_steps[id - M_RES0];
+        if (g_gl && g_res3d) gl_render_set_scale(g_res3d > gl_render_max_scale() ? gl_render_max_scale() : g_res3d);
+        return 1;
+    }
+#endif
+    (void)id;
+    return 0;
+}
+/* The window with an OpenGL 3.3 context and the renderer, or 0 (then SDL's renderer, Classic only). */
+static int gl_start(int x, int y) {
+    if (getenv("DQIV_NO_GL")) return 0;
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#ifdef __APPLE__
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#endif
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    g_win = SDL_CreateWindow("DQIV Enhanced", x, y, g_opt.win_w, g_opt.win_h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    if (!g_win) return 0;
+    g_glctx = SDL_GL_CreateContext(g_win);
+    if (!g_glctx) { fprintf(stderr, "OpenGL 3.3 not available (%s): Classic only\n", SDL_GetError()); SDL_DestroyWindow(g_win); g_win = NULL; return 0; }
+    SDL_GL_SetSwapInterval(0);                                          /* (pacing follows the sound card) */
+    gl_set_smooth(g_smooth);
+    if (!gl_render_init(g_res3d ? g_res3d : 2)) {
+        fprintf(stderr, "OpenGL renderer failed to start: Classic only\n");
+        SDL_GL_DeleteContext(g_glctx); g_glctx = NULL; SDL_DestroyWindow(g_win); g_win = NULL; return 0;
+    }
+    return 1;
+}
+static void present_gl(void) {
+    uint16_t pow; memcpy(&pow, &g_io[0x304], 2);
+    gl_compose((pow >> 15) & 1, pow & 1);
+    int w, h; SDL_GL_GetDrawableSize(g_win, &w, &h);
+    GlPresent v; gl_layout(&v, w, h);
+    {   float shown = 0; for (int i = 0; i < 2; i++) if (g_dst[i].w / 256.0f > shown) shown = g_dst[i].w / 256.0f; auto_scale(shown); }
+    gl_present(&v);
+    if (g_shot_window) {                                                /* (tests: DQIV_SHOT_AT) */
+        g_shot_window = 0;
+        uint8_t* px = gl_read_window(w, h);
+        int stbi_write_png(char const* filename, int w, int h, int comp, const void* data, int stride_in_bytes);
+        if (px) { MKDIR("screenshots"); stbi_write_png("screenshots/window.png", w, h, 3, px, w * 3); free(px); }
+    }
+    SDL_GL_SwapWindow(g_win);
+    int lw, lh; SDL_GetWindowSize(g_win, &lw, &lh);                    /* touch uses window coordinates */
+    if (lw != w && lw > 0 && lh > 0) for (int i = 0; i < 2; i++) {
+        g_dst[i].x = g_dst[i].x * lw / w; g_dst[i].w = g_dst[i].w * lw / w;
+        g_dst[i].y = g_dst[i].y * lh / h; g_dst[i].h = g_dst[i].h * lh / h;
+    }
+}
+
+/* ---------------------------------------------------------------- reset, save files */
+/* Reset: start this program again (the save is written first; the window comes back where it was). */
+#ifndef _WIN32
+#include <unistd.h>
+extern char** g_argv;
+#endif
+static void restart_self(void) {
+    backup_flush();
+    save_settings();
+    char pos[48] = "";
+    if (!g_opt.fullscreen) { int x, y; SDL_GetWindowPosition(g_win, &x, &y); snprintf(pos, sizeof pos, "%d,%d", x, y); }
+#ifdef _WIN32
+    SetEnvironmentVariableA("DQIV_WINPOS", pos[0] ? pos : NULL);
+    STARTUPINFOW si; memset(&si, 0, sizeof si); si.cb = sizeof si;
+    PROCESS_INFORMATION pi;
+    wchar_t* cmd = _wcsdup(GetCommandLineW());
+    DWORD flags = GetConsoleWindow() ? 0 : CREATE_NO_WINDOW;
+    if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, flags, NULL, NULL, &si, &pi)) {
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+        exit(0);
+    }
+#else
+    if (pos[0]) setenv("DQIV_WINPOS", pos, 1); else unsetenv("DQIV_WINPOS");
+    char self[1024]; ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+    if (n > 0) { self[n] = 0; execv(self, g_argv); }
+#endif
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "DQIV Enhanced", "The game couldn't start again by itself. Close it and start it again.", g_win);
+}
+
+static int ask(const char* title, const char* text, const char* yes) {
+    const SDL_MessageBoxButtonData b[] = { { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, yes }, { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel" } };
+    const SDL_MessageBoxData box = { SDL_MESSAGEBOX_INFORMATION, g_win, title, text, 2, b, NULL };
+    int which = 0;
+    return SDL_ShowMessageBox(&box, &which) == 0 && which == 1;
+}
+
+static void reset_game(void) {
+    if (ask("Reset", "Start the game again from the beginning, like switching the DS off and on?\n\nAnything since you last saved in the game is lost.", "Reset"))
+        restart_self();
+}
+
+static int copy_file(const char* from, const char* to) {
+    FILE* a = fopen(from, "rb"); if (!a) return 0;
+    FILE* b = fopen(to, "wb"); if (!b) { fclose(a); return 0; }
+    char buf[65536]; size_t n; int ok = 1;
+    while ((n = fread(buf, 1, sizeof buf, a)) > 0) if (fwrite(buf, 1, n, b) != n) ok = 0;
+    fclose(a); if (fclose(b)) ok = 0;
+    return ok;
+}
+
+/* Use another save file (from an emulator, a DS, or a friend): it goes into a save slot of its own
+ * (the first empty one), and the game starts again with it. The save in use is never overwritten. */
+static void import_save(void) {
+    char from[1024];
+    if (!file_dialog(g_win, 0, "Use a save file", "DS saves (*.sav;*.dsv)|*.sav;*.dsv|All files|*.*", NULL, from, sizeof from)) return;
+    int slot = 0;
+    for (int i = 1; i <= SLOTS_MAX && !slot; i++) { SlotInfo si; slot_info(i, &si); if (!si.exists) slot = i; }
+    if (!slot) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Use a save file", "All ten save slots are in use: empty one first (Game > Save file).", g_win); return; }
+    char to[1100]; slot_path(slot, to, sizeof to);
+    if (!copy_file(from, to)) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Use a save file", "That file couldn't be copied.", g_win); return; }
+    const char* base = strrchr(from, '\\'); if (!base) base = strrchr(from, '/'); slot_set_name(slot, base ? base + 1 : from);
+    char t[400]; snprintf(t, sizeof t, "It's in save slot %d now. Start the game again with it?\n\n(The save you were using stays in slot %d.)", slot, slots_active());
+    if (ask("Use a save file", t, "Start again")) { slots_set_active(slot); restart_self(); }
+}
+
+static void export_save(void) {
+    char to[1024];
+    backup_flush();
+    if (!file_dialog(g_win, 1, "Copy the save file", "DS saves (*.sav)|*.sav", "dqiv.sav", to, sizeof to)) return;
+    if (copy_file(slots_boot_path(), to)) message("save copied to %s", to);
+    else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Copy the save file", "The save couldn't be copied there.", g_win);
+}
+
+static void choose_slot(int n) {
+    if (n == slots_active()) return;
+    SlotInfo si; slot_info(n, &si);
+    char t[300];
+    snprintf(t, sizeof t, si.exists ? "Start the game again with save slot %d?" : "Save slot %d is empty: start the game again with a new adventure in it?", n);
+    if (ask("Save slots", t, "Start again")) { backup_flush(); slots_set_active(n); restart_self(); }
+}
+
+/* ---------------------------------------------------------------- actions */
 static void set_layout(int l) { g_opt.layout = l; message("%s", k_layout_names[l]); }
-static void volume_step(int d) { g_opt.volume += d; if (g_opt.volume < 0) g_opt.volume = 0; if (g_opt.volume > 100) g_opt.volume = 100; message("volume %d%%", g_opt.volume); }
+static void volume_step(int d) { g_opt.volume += d; if (g_opt.volume < 0) g_opt.volume = 0; if (g_opt.volume > 100) g_opt.volume = 100; if (d > 0) g_opt.mute = 0; message("volume %d%%", g_opt.volume); volume_window_refresh(); }
+static int g_fast_on;                   /* fast forward turned on (toggle) */
+
+enum { M_SAVE = 100, M_LOAD, M_PAUSE, M_RESET, M_QUIT, M_CONTROLS, M_IMPORT, M_EXPORT, M_SAVEFOLDER,
+       M_SLOT0 = 110,                                                   /* + 1..10 */
+       M_LAY0 = 130, M_SWAP = 140, M_GAP, M_INTEGER, M_WINSIZE, M_FULL,
+       M_VOLUP = 150, M_VOLDOWN, M_MUTE, M_VOLUME, M_PAUSEUNF = 160, M_FASTHOLD, M_SHOT = 170,
+       M_HELP = 180, M_REPORT, M_ABOUT, M_FOLDER, M_REPORTS, M_UPDATE, M_UPDATE_AUTO };
+
+static void do_action(int a) {
+    switch (a) {
+    case CA_FAST: if (!g_opt.fast_hold) { g_fast_on = !g_fast_on; message(g_fast_on ? "fast forward" : "normal speed"); } break;
+    case CA_PAUSE: g_paused = !g_paused; break;
+    case CA_FULL: set_fullscreen(!g_opt.fullscreen); break;
+    case CA_LAYOUT: set_layout((g_opt.layout + 1) % LAY_COUNT); break;
+    case CA_SWAP: g_opt.swap = !g_opt.swap; break;
+    case CA_WINSIZE: if (!g_opt.fullscreen) window_size_step(); break;
+    case CA_VOLDOWN: volume_step(-10); break;
+    case CA_VOLUP: volume_step(10); break;
+    case CA_RESET: reset_game(); break;
+    case CA_SHOT: screenshot(); break;
+    case CA_REPORT: bug_report(); break;
+    case CA_HELP: show_help(); break;
+    case CA_SNAP_TAKE: save_state(); break;
+    case CA_SNAP_LOAD: load_state(); break;
+    default: gfx_action(a); break;
+    }
+}
 
 /* ---------------------------------------------------------------- the Windows menu bar */
-enum { M_SAVE = 100, M_LOAD, M_PAUSE, M_RESET_UNUSED, M_QUIT, M_LAY0 = 120, M_SWAP = 130, M_GAP, M_INTEGER, M_WINSIZE, M_FULL,
-       M_VOLUP = 150, M_VOLDOWN, M_MUTE, M_PAUSEUNF = 160, M_SHOT = 170, M_HELP = 180, M_REPORT, M_ABOUT, M_FOLDER };
 #ifdef _WIN32
-static HMENU g_menu_screen, g_menu_game;
+static HMENU g_menu_screen, g_menu_game, g_menu_slots, g_menu_snd, g_menu_help;
 static void menu_build(void) {
     SDL_SysWMinfo wi; SDL_VERSION(&wi.version);
     if (!SDL_GetWindowWMInfo(g_win, &wi)) return;
@@ -299,14 +634,26 @@ static void menu_build(void) {
     AppendMenuA(g_menu_game, MF_STRING, M_SAVE, "Save state\tCtrl+F5");
     AppendMenuA(g_menu_game, MF_STRING, M_LOAD, "Load state\tCtrl+F7");
     AppendMenuA(g_menu_game, MF_SEPARATOR, 0, NULL);
+    g_menu_slots = CreatePopupMenu();
+    for (int i = 1; i <= SLOTS_MAX; i++) { char t[32]; snprintf(t, sizeof t, "Slot %d", i); AppendMenuA(g_menu_slots, MF_STRING, M_SLOT0 + i, t); }
+    AppendMenuA(g_menu_slots, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(g_menu_slots, MF_STRING, M_IMPORT, "Use a save file (from an emulator, a DS...)...");
+    AppendMenuA(g_menu_slots, MF_STRING, M_EXPORT, "Copy this save file to...");
+    AppendMenuA(g_menu_slots, MF_STRING, M_SAVEFOLDER, "Show the save files");
+    AppendMenuA(g_menu_game, MF_POPUP, (UINT_PTR)g_menu_slots, "Save file");
+    AppendMenuA(g_menu_game, MF_STRING, M_RESET, "Reset\tCtrl+R");
+    AppendMenuA(g_menu_game, MF_SEPARATOR, 0, NULL);
     AppendMenuA(g_menu_game, MF_STRING, M_PAUSE, "Pause\tP");
     AppendMenuA(g_menu_game, MF_STRING, M_PAUSEUNF, "Pause when the window isn't active");
+    AppendMenuA(g_menu_game, MF_STRING, M_FASTHOLD, "Fast forward only while held");
     AppendMenuA(g_menu_game, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(g_menu_game, MF_STRING, M_CONTROLS, "Controls...");
     AppendMenuA(g_menu_game, MF_STRING, M_SHOT, "Screenshot\tF12");
     AppendMenuA(g_menu_game, MF_STRING, M_FOLDER, "Open the game folder");
     AppendMenuA(g_menu_game, MF_SEPARATOR, 0, NULL);
     AppendMenuA(g_menu_game, MF_STRING, M_QUIT, "Quit");
     g_menu_screen = CreatePopupMenu();
+    gfx_menu_items(g_menu_screen);
     for (int i = 0; i < LAY_COUNT; i++) AppendMenuA(g_menu_screen, MF_STRING, M_LAY0 + i, k_layout_names[i]);
     AppendMenuA(g_menu_screen, MF_SEPARATOR, 0, NULL);
     AppendMenuA(g_menu_screen, MF_STRING, M_SWAP, "Swap the screens\tF9");
@@ -315,18 +662,24 @@ static void menu_build(void) {
     AppendMenuA(g_menu_screen, MF_SEPARATOR, 0, NULL);
     AppendMenuA(g_menu_screen, MF_STRING, M_WINSIZE, "Window size\tF3");
     AppendMenuA(g_menu_screen, MF_STRING, M_FULL, "Full screen\tF11");
-    HMENU snd = CreatePopupMenu();
-    AppendMenuA(snd, MF_STRING, M_VOLUP, "Louder\t=");
-    AppendMenuA(snd, MF_STRING, M_VOLDOWN, "Quieter\t-");
-    AppendMenuA(snd, MF_STRING, M_MUTE, "Mute");
+    g_menu_snd = CreatePopupMenu();
+    AppendMenuA(g_menu_snd, MF_STRING, M_VOLUME, "Volume...");
+    AppendMenuA(g_menu_snd, MF_STRING, M_VOLUP, "Louder\t=");
+    AppendMenuA(g_menu_snd, MF_STRING, M_VOLDOWN, "Quieter\t-");
+    AppendMenuA(g_menu_snd, MF_STRING, M_MUTE, "Mute");
     HMENU help = CreatePopupMenu();
-    AppendMenuA(help, MF_STRING, M_HELP, "Controls\tF1");
+    AppendMenuA(help, MF_STRING, M_HELP, "Controls list\tF1");
     AppendMenuA(help, MF_STRING, M_REPORT, "Make a bug report\tF10");
+    AppendMenuA(help, MF_STRING, M_REPORTS, "Show the bug reports");
+    AppendMenuA(help, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(help, MF_STRING, M_UPDATE, "Check for updates...");
+    AppendMenuA(help, MF_STRING, M_UPDATE_AUTO, "Look for updates when the game starts");
+    g_menu_help = help;
     AppendMenuA(help, MF_SEPARATOR, 0, NULL);
     AppendMenuA(help, MF_STRING, M_ABOUT, "About");
     AppendMenuA(g_menu, MF_POPUP, (UINT_PTR)g_menu_game, "Game");
     AppendMenuA(g_menu, MF_POPUP, (UINT_PTR)g_menu_screen, "Screen");
-    AppendMenuA(g_menu, MF_POPUP, (UINT_PTR)snd, "Sound");
+    AppendMenuA(g_menu, MF_POPUP, (UINT_PTR)g_menu_snd, "Sound");
     AppendMenuA(g_menu, MF_POPUP, (UINT_PTR)help, "Help");
     SetMenu(g_hwnd, g_menu);
     SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);
@@ -338,8 +691,19 @@ static void menu_checks(void) {
     CheckMenuItem(g_menu_screen, M_GAP, g_opt.gap ? MF_CHECKED : MF_UNCHECKED);
     CheckMenuItem(g_menu_screen, M_INTEGER, g_opt.integer ? MF_CHECKED : MF_UNCHECKED);
     CheckMenuItem(g_menu_screen, M_FULL, g_opt.fullscreen ? MF_CHECKED : MF_UNCHECKED);
+    gfx_menu_checks(g_menu_screen);
     CheckMenuItem(g_menu_game, M_PAUSE, g_paused ? MF_CHECKED : MF_UNCHECKED);
     CheckMenuItem(g_menu_game, M_PAUSEUNF, g_opt.pause_unfocused ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_menu_game, M_FASTHOLD, g_opt.fast_hold ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_menu_snd, M_MUTE, g_opt.mute ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(g_menu_help, M_UPDATE_AUTO, g_opt.check_updates ? MF_CHECKED : MF_UNCHECKED);
+    for (int i = 1; i <= SLOTS_MAX; i++) {
+        SlotInfo si; slot_info(i, &si);
+        char t[160]; const char* nm = slot_name(i);
+        if (si.exists) { char d[32]; strftime(d, sizeof d, "%Y-%m-%d %H:%M", localtime(&si.saved)); snprintf(t, sizeof t, "Slot %d: %s%s%s", i, nm[0] ? nm : "saved ", nm[0] ? "" : d, nm[0] ? "" : ""); }
+        else snprintf(t, sizeof t, "Slot %d: empty", i);
+        ModifyMenuA(g_menu_slots, M_SLOT0 + i, MF_BYCOMMAND | MF_STRING | (slots_active() == i ? MF_CHECKED : MF_UNCHECKED), M_SLOT0 + i, t);
+    }
     if (g_opt.fullscreen) { if (GetMenu(g_hwnd)) SetMenu(g_hwnd, NULL); }    /* (no menu bar in full screen) */
     else if (!GetMenu(g_hwnd)) { SetMenu(g_hwnd, g_menu); set_client_size(g_opt.win_w, g_opt.win_h); }
 }
@@ -350,55 +714,75 @@ static void menu_checks(void) {}
 static void open_folder(void) {}
 #endif
 
-static void command(int id) {
+__attribute__((unused)) static void command(int id) {
     if (id >= M_LAY0 && id < M_LAY0 + LAY_COUNT) { set_layout(id - M_LAY0); return; }
+    if (id > M_SLOT0 && id <= M_SLOT0 + SLOTS_MAX) { choose_slot(id - M_SLOT0); return; }
+    if (gfx_command(id)) return;
     switch (id) {
-    case M_SAVE: save_state(); break;
-    case M_LOAD: load_state(); break;
-    case M_PAUSE: g_paused = !g_paused; break;
+    case M_SAVE: do_action(CA_SNAP_TAKE); break;
+    case M_LOAD: do_action(CA_SNAP_LOAD); break;
+    case M_PAUSE: do_action(CA_PAUSE); break;
+    case M_RESET: do_action(CA_RESET); break;
     case M_PAUSEUNF: g_opt.pause_unfocused = !g_opt.pause_unfocused; break;
+    case M_FASTHOLD: g_opt.fast_hold = !g_opt.fast_hold; g_fast_on = 0; break;
     case M_QUIT: g_quit = 1; break;
-    case M_SWAP: g_opt.swap = !g_opt.swap; break;
+    case M_CONTROLS: controls_window_open(g_win); break;
+    case M_IMPORT: import_save(); break;
+    case M_EXPORT: export_save(); break;
+    case M_SAVEFOLDER: { char p[1100]; slot_path(slots_active(), p, sizeof p); show_reports(p); break; }
+    case M_SWAP: do_action(CA_SWAP); break;
     case M_GAP: g_opt.gap = !g_opt.gap; break;
     case M_INTEGER: g_opt.integer = !g_opt.integer; message(g_opt.integer ? "sharp scaling" : "scaling to fit"); break;
-    case M_WINSIZE: if (!g_opt.fullscreen) window_size_step(); break;
-    case M_FULL: set_fullscreen(!g_opt.fullscreen); break;
-    case M_VOLUP: volume_step(10); break;
-    case M_VOLDOWN: volume_step(-10); break;
-    case M_MUTE: g_opt.volume = g_opt.volume ? 0 : 100; message(g_opt.volume ? "sound on" : "muted"); break;
-    case M_SHOT: screenshot(); break;
-    case M_HELP: show_help(); break;
-    case M_REPORT: bug_report(); break;
+    case M_WINSIZE: do_action(CA_WINSIZE); break;
+    case M_FULL: do_action(CA_FULL); break;
+    case M_VOLUP: do_action(CA_VOLUP); break;
+    case M_VOLDOWN: do_action(CA_VOLDOWN); break;
+    case M_MUTE: g_opt.mute = !g_opt.mute; message(g_opt.mute ? "muted" : "sound on"); volume_window_refresh(); break;
+    case M_VOLUME: volume_window_open(g_win, &g_opt.volume, &g_opt.mute); break;
+    case M_SHOT: do_action(CA_SHOT); break;
+    case M_HELP: do_action(CA_HELP); break;
+    case M_REPORT: do_action(CA_REPORT); break;
+    case M_REPORTS: MKDIR("reports"); show_reports(g_report_last_dir[0] ? g_report_last_dir : "reports"); break;
     case M_ABOUT: about(); break;
+    case M_UPDATE: check_updates(); break;
+    case M_UPDATE_AUTO: g_opt.check_updates = !g_opt.check_updates; break;
     case M_FOLDER: open_folder(); break;
     }
 }
 
 /* ---------------------------------------------------------------- input */
-static void key_command(SDL_Keysym k) {
-    int ctrl = (k.mod & KMOD_CTRL) != 0, alt = (k.mod & KMOD_ALT) != 0;
-    switch (k.scancode) {
-    case SDL_SCANCODE_F1: command(M_HELP); break;
-    case SDL_SCANCODE_F2: set_layout((g_opt.layout + 1) % LAY_COUNT); break;
-    case SDL_SCANCODE_F3: command(M_WINSIZE); break;
-    case SDL_SCANCODE_F5: if (ctrl) command(M_SAVE); break;
-    case SDL_SCANCODE_F7: if (ctrl) command(M_LOAD); break;
-    case SDL_SCANCODE_F9: command(M_SWAP); break;
-    case SDL_SCANCODE_F10: command(M_REPORT); break;
-    case SDL_SCANCODE_F11: command(M_FULL); break;
-    case SDL_SCANCODE_F12: command(M_SHOT); break;
-    case SDL_SCANCODE_RETURN: if (alt) command(M_FULL); break;
-    case SDL_SCANCODE_P: case SDL_SCANCODE_PAUSE: command(M_PAUSE); break;
-    case SDL_SCANCODE_MINUS: case SDL_SCANCODE_KP_MINUS: command(M_VOLDOWN); break;
-    case SDL_SCANCODE_EQUALS: case SDL_SCANCODE_KP_PLUS: command(M_VOLUP); break;
-    case SDL_SCANCODE_ESCAPE: if (g_opt.fullscreen) set_fullscreen(0); break;
-    default: break;
+/* A new key or button for the Controls window: the next one pressed. */
+static int g_capture = -1, g_capture_what;     /* the action, and 0/1 its key, 2 its controller button */
+static void capture_start(int a, int what) {
+    g_capture = a; g_capture_what = what;
+    char t[200]; snprintf(t, sizeof t, "Press the new %s for \"%s\" (Esc: keep it as it is)", what == 2 ? "controller button" : "key", g_ctl[a].name);
+    controls_window_capture(1, t);
+}
+static void capture_end(void) { g_capture = -1; controls_save(); controls_window_capture(0, NULL); controls_window_refresh(); }
+
+static void key_down(SDL_Keysym k) {
+    if (g_capture >= 0) {
+        if (k.scancode == SDL_SCANCODE_ESCAPE) { capture_end(); return; }
+        if (g_capture_what == 2) return;
+        if (k.scancode == SDL_SCANCODE_LCTRL || k.scancode == SDL_SCANCODE_RCTRL || k.scancode == SDL_SCANCODE_LALT || k.scancode == SDL_SCANCODE_RALT
+            || k.scancode == SDL_SCANCODE_LSHIFT || (k.scancode == SDL_SCANCODE_RSHIFT && (k.mod & (KMOD_CTRL | KMOD_ALT)))) return;   /* (wait for the key with them) */
+        int mods = (k.mod & KMOD_CTRL ? CTL_MOD_CTRL : 0) | (k.mod & KMOD_ALT ? CTL_MOD_ALT : 0) | (k.mod & KMOD_SHIFT && g_capture >= CA_N_DS ? CTL_MOD_SHIFT : 0);
+        controls_set_key(g_capture, g_capture_what, (int)k.scancode | mods);
+        capture_end();
+        return;
     }
+    if (k.scancode == SDL_SCANCODE_RETURN && (k.mod & KMOD_ALT)) { do_action(CA_FULL); return; }
+    if (k.scancode == SDL_SCANCODE_ESCAPE && g_opt.fullscreen) { set_fullscreen(0); return; }
+    int a = controls_key_action(k.scancode, k.mod);
+    if (a >= 0) { do_action(a); return; }
+    for (int d = 0; d < CA_N_DS; d++)                 /* a quick tap of a DS button still counts (MIN_PRESS) */
+        for (int s = 0; s < 2; s++) if (g_ctl_key[d][s] && (g_ctl_key[d][s] & 0xFFFF) == (int)k.scancode) g_key_hold[g_ctl[d].ds_bit] = MIN_PRESS;
 }
 
-static int is_game_key(SDL_Scancode s) {
-    for (int i = 0; i < B_COUNT; i++) if (g_key[i][0] == s || (g_key[i][1] && g_key[i][1] == s)) return 1;
-    return 0;
+static void pad_down(int button) {
+    if (g_capture >= 0) { if (g_capture_what == 2) { controls_set_pad(g_capture, button); capture_end(); } return; }
+    for (int a = CA_N_DS; a < CA_N; a++) if (g_ctl_pad[a] == button) do_action(a);
+    for (int d = 0; d < CA_N_DS; d++) if (g_ctl_pad[d] == button) g_key_hold[g_ctl[d].ds_bit] = MIN_PRESS;
 }
 
 /* window coordinates -> a point on the bottom screen (0: not on it) */
@@ -419,14 +803,10 @@ static void touch_from_mouse(void) {
 
 static void read_input(void) {
     const uint8_t* ks = SDL_GetKeyboardState(NULL);
-    uint16_t keys = 0;
-    for (int i = 0; i < B_COUNT; i++) {
-        if ((g_key[i][0] && ks[g_key[i][0]]) || (g_key[i][1] && ks[g_key[i][1]])) keys |= (uint16_t)(1u << i);
-        if (g_key_hold[i]) { keys |= (uint16_t)(1u << i); g_key_hold[i]--; }
-    }
+    uint16_t keys = g_capture >= 0 ? 0 : (uint16_t)(controls_ds_keys(ks) | controls_ds_pad(g_pad));
+    for (int i = 0; i < B_COUNT; i++) if (g_key_hold[i]) { keys |= (uint16_t)(1u << i); g_key_hold[i]--; }
     g_fe_stick_keys = 0; g_fe_stick_x = g_fe_stick_y = 0;
     if (g_pad) {
-        for (int i = 0; i < B_COUNT; i++) if (SDL_GameControllerGetButton(g_pad, k_pad[i])) keys |= (uint16_t)(1u << i);
         int x = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTX), y = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTY);
         g_fe_stick_x = x; g_fe_stick_y = y;
         const int dead = 14000;
@@ -434,12 +814,16 @@ static void read_input(void) {
         if (x < -dead) g_fe_stick_keys |= 1u << B_LEFT;
         if (y > dead) g_fe_stick_keys |= 1u << B_DOWN;
         if (y < -dead) g_fe_stick_keys |= 1u << B_UP;
+        /* the triggers aren't buttons to SDL: their presses, for the actions that have them */
+        static int was[2];
+        for (int t = 0; t < 2; t++) { int on = controls_pad_down(g_pad, t ? CTL_PAD_RT : CTL_PAD_LT); if (on && !was[t]) pad_down(t ? CTL_PAD_RT : CTL_PAD_LT); was[t] = on; }
     }
     /* the D-pad can't press opposite directions at once */
     if ((keys & (1u << B_LEFT)) && (keys & (1u << B_RIGHT))) keys &= (uint16_t)~((1u << B_LEFT) | (1u << B_RIGHT));
     if ((keys & (1u << B_UP)) && (keys & (1u << B_DOWN))) keys &= (uint16_t)~((1u << B_UP) | (1u << B_DOWN));
     g_fe_keys = g_focused ? keys : 0;
-    g_fast = g_focused && (ks[SDL_SCANCODE_TAB] || (g_pad && SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000));
+    int held = g_focused && (controls_key_held(CA_FAST, ks) || controls_pad_held(CA_FAST, g_pad));
+    g_fast = g_opt.fast_hold ? held : g_fast_on;
     touch_from_mouse();
 }
 
@@ -448,12 +832,8 @@ static void pump_events(void) {
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT: g_quit = 1; break;
-        case SDL_KEYDOWN:
-            if (e.key.repeat) break;
-            if (!is_game_key(e.key.keysym.scancode)) { key_command(e.key.keysym); break; }
-            for (int i = 0; i < B_COUNT; i++)
-                if (g_key[i][0] == e.key.keysym.scancode || (g_key[i][1] && g_key[i][1] == e.key.keysym.scancode)) g_key_hold[i] = MIN_PRESS;
-            break;
+        case SDL_KEYDOWN: if (!e.key.repeat) key_down(e.key.keysym); break;
+        case SDL_CONTROLLERBUTTONDOWN: pad_down(e.cbutton.button); break;
         case SDL_MOUSEBUTTONDOWN:
             if (e.button.button == SDL_BUTTON_LEFT && to_touch(e.button.x, e.button.y, &g_tap_x, &g_tap_y)) g_tap_frames = MIN_PRESS;
             break;
@@ -474,10 +854,12 @@ static void pump_events(void) {
         default: break;
         }
     }
+    {   int ca, cw; if (controls_window_request(&ca, &cw) && ca >= 0 && ca < CA_N) capture_start(ca, cw); }
 }
 
 /* ---------------------------------------------------------------- picture */
 static void present(void) {
+    if (g_gl) { present_gl(); return; }
     int ww, wh; SDL_GetRendererOutputSize(g_ren, &ww, &wh);
     place(ww, wh);
     for (int i = 0; i < 2; i++) SDL_UpdateTexture(g_tex[i], NULL, g_screen[i], 256 * 4);
@@ -502,7 +884,8 @@ static void audio_out(void) {
     uint32_t n;
     while ((n = sound_read(buf, 2048)) > 0) {
         if (!g_audio || g_fast) continue;
-        if (g_opt.volume != 100) for (uint32_t i = 0; i < n * 2; i++) buf[i] = (int16_t)(buf[i] * g_opt.volume / 100);
+        int vol = g_opt.mute ? 0 : g_opt.volume;
+        if (vol != 100) for (uint32_t i = 0; i < n * 2; i++) buf[i] = (int16_t)(buf[i] * vol / 100);
         if (SDL_GetQueuedAudioSize(g_audio) < RATE * 4 / 4)      /* (never more than a quarter second behind) */
             SDL_QueueAudio(g_audio, buf, n * 4);
     }
@@ -527,8 +910,10 @@ static void pace(void) {
 
 /* ---------------------------------------------------------------- frontend API */
 void frontend_init(int argc, char** argv) {
+    { extern void (*g_fatal_notice)(const char*, const char*); g_fatal_notice = fatal_notice; }
     (void)argc; (void)argv;
     load_settings();
+    controls_load();
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
@@ -536,15 +921,20 @@ void frontend_init(int argc, char** argv) {
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
         exit(1);
     }
-    g_win = SDL_CreateWindow("DQIV Enhanced", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, g_opt.win_w, g_opt.win_h,
-                             SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
-    if (!g_win) { fprintf(stderr, "SDL window: %s\n", SDL_GetError()); exit(1); }
-    g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_ACCELERATED);
-    if (!g_ren) g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_SOFTWARE);
-    for (int i = 0; i < 2; i++) {
-        g_tex[i] = SDL_CreateTexture(g_ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 192);
-        SDL_SetTextureBlendMode(g_tex[i], SDL_BLENDMODE_NONE);
+    int wx = SDL_WINDOWPOS_CENTERED, wy = SDL_WINDOWPOS_CENTERED;
+    {   const char* p = getenv("DQIV_WINPOS"); int x, y; if (p && sscanf(p, "%d,%d", &x, &y) == 2) { wx = x; wy = y; } }   /* (after a reset: where it was) */
+    g_gl = gl_start(wx, wy);
+    if (!g_gl) {
+        g_win = SDL_CreateWindow("DQIV Enhanced", wx, wy, g_opt.win_w, g_opt.win_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+        if (!g_win) { fprintf(stderr, "SDL window: %s\n", SDL_GetError()); exit(1); }
+        g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_ACCELERATED);
+        if (!g_ren) g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_SOFTWARE);
+        for (int i = 0; i < 2; i++) {
+            g_tex[i] = SDL_CreateTexture(g_ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 192);
+            SDL_SetTextureBlendMode(g_tex[i], SDL_BLENDMODE_NONE);
+        }
     }
+    apply_mode();
     SDL_AudioSpec want = { 0 }, have;
     want.freq = RATE; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 512;
     g_audio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
@@ -554,14 +944,23 @@ void frontend_init(int argc, char** argv) {
     atexit(frontend_shutdown);                    /* (the save and settings.ini also on any other way out) */
     menu_build();
     snap_window();
+    if (g_opt.check_updates && !getenv("DQIV_INPUT") && !getenv("DQIV_INPUT_FILE")) update_check_async();   /* (not in tests) */
     if (g_opt.fullscreen) set_fullscreen(1);
     update_title();
-    SDL_RendererInfo ri; SDL_GetRendererInfo(g_ren, &ri);
-    fprintf(stderr, "frontend: SDL %s, renderer %s, sound %s, controller %s\n", SDL_GetCurrentVideoDriver(), ri.name,
+    SDL_RendererInfo ri = { 0 }; if (g_ren) SDL_GetRendererInfo(g_ren, &ri);
+    fprintf(stderr, "frontend: SDL %s, %s, %s, sound %s, controller %s\n", SDL_GetCurrentVideoDriver(), g_gl ? gl_renderer_name() : ri.name,
+            g_classic ? "Classic" : "Enhanced",
             g_audio ? "on" : "off", g_pad ? SDL_GameControllerName(g_pad) : "none");
 }
 
 void frontend_frame(void) {
+    {   /* tests: DQIV_SHOT_AT=frame takes a screenshot then (Enhanced: at the 3D's resolution) */
+        static long long at = -2; if (at == -2) { const char* e = getenv("DQIV_SHOT_AT"); at = e ? atoll(e) : -1; }
+        if (at >= 0 && (long long)g_frame == at) {
+            screenshot();
+            g_shot_window = g_gl;                         /* ...and the window as shown (window.png, at the next picture) */
+        }
+    }
     pump_events();
     read_input();
     {   /* a save state finished: say how it went */
@@ -585,6 +984,7 @@ void frontend_frame(void) {
     }
     update_title();
     menu_checks();
+    {   UpdateInfo u; if (update_poll(&u)) show_update(&u, 0); }
     if (!g_quit) return;
 quit:
     frontend_shutdown();
@@ -597,6 +997,7 @@ void frontend_shutdown(void) {
     done = 1;
     backup_flush();
     save_settings();
+    controls_save();
     if (g_audio) SDL_CloseAudioDevice(g_audio);
     if (g_pad) SDL_GameControllerClose(g_pad);
     SDL_Quit();

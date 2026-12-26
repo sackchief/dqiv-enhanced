@@ -396,6 +396,8 @@ _Noreturn void rt_fatal(const char* fmt, ...) {
     char reason[600];
     snprintf(reason, sizeof reason, "crash: %s", msg);
     report_write(reason);
+    { extern void (*g_fatal_notice)(const char*, const char*); extern char g_report_last_dir[];
+      if (g_fatal_notice) g_fatal_notice(msg, g_report_last_dir); }
     rt_exit(1);
 }
 

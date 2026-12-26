@@ -6,5 +6,16 @@ DQIV Enhanced (formerly DQ IV Recomp), part of the Dragon Quest Enhanced series.
 - **Party chat is back**: press B while walking about, or choose Talk with no one in front of you. The English lines come from your own Android version's main.obb, which BUILD.bat asks for once (README: Party chat).
 - Party chat's text is put right for the DS when it's copied from main.obb: its dashes, quote marks and line breaks, and five lines that lost their speaker's name (following scbroede's dq4-partychat-patcher). The ten lines that depend on how many days have passed now work.
 - Party chat lines have their speaker's voice blips (high, normal or low), as in the Japanese game. The European game played none.
+- From DQIX Enhanced:
+  - **A setup window** (Install DQIV Enhanced.bat) with shortcuts and an uninstaller.
+  - **Game > Controls**: every key and controller button can be changed (controls.ini).
+  - **Save slots**: up to ten adventures; *Use a save file* puts one from an emulator or a DS in its own slot.
+  - **Reset** (Ctrl+R) and a **volume window**.
+  - **Fast forward as a toggle** (Tab), with a sign in the corner.
+  - The screens shown through OpenGL, with the optional **DS Lite screen** (F6). Without OpenGL 3.3 the plain window is used.
+  - **Updates** from the Help menu (stable or nightly), checked when the game starts.
+  - **Better bug reports**: F10 makes a zip and says where it is. A crash saves a report and says so. Reports hold the party chat's last choice, which data it used and your settings. `tools/replay-report.sh` replays one exactly.
+- Enhanced mode (sharper 3D) isn't ready for DQ IV yet: the game shows its 3D through display capture, which Enhanced doesn't do at high resolution yet.
+- Keys set in settings.ini in older versions (key_a = ...) are no longer read: use Game > Controls.
 - Saves from emulators load: padded to 512 KB or DeSmuME's .dsv. A USA save works in the European game.
 - Only the start of the game has been played; party chat has been checked with test setups, not yet over a real playthrough.

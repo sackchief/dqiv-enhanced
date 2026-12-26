@@ -49,6 +49,8 @@ typedef struct { uint32_t num, top, size; } VFile;   /* num: 500000 for b0500000
 static VFile g_vf[64];
 static int g_nvf;
 static int g_pc_on;                                   /* the lines are there: party chat works */
+static uint32_t g_pc_print;                           /* a fingerprint of the lines (CRC-32 of the files), for bug reports */
+static char g_last_choice[260];                       /* the last line chosen, for bug reports */
 
 static VFile* vfile(uint32_t num) {
     for (int i = 0; i < g_nvf; i++) if (g_vf[i].num == num) return &g_vf[i];
@@ -156,6 +158,9 @@ void partychat_init(void) {
     for (int i = 0; i < g_nvf; i++) g_vf[i].top += (uint32_t)base;
     load_tables();
     g_pc_on = g_ntab[0] > 0;
+    {   uint32_t c = 0xFFFFFFFFu;
+        for (size_t i = base; i < g_rom_size; i++) { c ^= g_rom[i]; for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; }
+        g_pc_print = ~c; }
     fprintf(stderr, "party chat: %d message files from %s, %d+%d+%d+%d+%d+%d lines in the tables\n", g_nvf, dir,
             g_ntab[0], g_ntab[1], g_ntab[2], g_ntab[3], g_ntab[4], g_ntab[5]);
 }
@@ -414,9 +419,15 @@ choose_line:;
         }
     }
 logged:
-    if (getenv("DQIV_PCLOG"))
-        fprintf(stderr, "party chat: chapter %d floor %#x object %d -> %d lines, says %u (x%u)\n", chapter, mem_read32(self + PT_FLOOR),
-                (int)mem_read32(self + PT_OBJECT), k, mem_read32(MSG(mem_read32(self + PT_CHOSEN), M_MESSAGE)), mem_read32(MSG(mem_read32(self + PT_CHOSEN), M_COUNT)));
+    {   /* in every bug report (the log's last lines); on the console too with DQIV_PCLOG */
+        char line[200];
+        snprintf(line, sizeof line, "party chat: chapter %d floor %#x object %d -> %d lines, says %u (x%u)\n", chapter, mem_read32(self + PT_FLOOR),
+                 (int)mem_read32(self + PT_OBJECT), k, mem_read32(MSG(mem_read32(self + PT_CHOSEN), M_MESSAGE)), mem_read32(MSG(mem_read32(self + PT_CHOSEN), M_COUNT)));
+        if (getenv("DQIV_PCLOG")) fputs(line, stderr);
+        char tagged[240]; snprintf(tagged, sizeof tagged, "[f%llu] %s", (unsigned long long)g_frame, line);
+        report_log_line(tagged);
+        snprintf(g_last_choice, sizeof g_last_choice, "frame %llu: %s", (unsigned long long)g_frame, line);
+    }
 out:
     memcpy(c->r, save, sizeof save);
 }
@@ -493,3 +504,14 @@ void wrap_msg_add(Cpu* c) {
     mem_write8(slot, 0x39);
     mem_write32(ga_msg_sound_cur, cur);
 }
+
+/* ---- bug reports: where the game is ---------------------------------------------------- */
+
+static void game_info(FILE* f) {
+    fprintf(f, "chapter: %u\n", mem_read32(ga_story_status + 4));
+    fprintf(f, "party chat: %s", g_pc_on ? "on" : "off (no data/partychat)");
+    if (g_pc_on) fprintf(f, ", %d files, fingerprint %08x", g_nvf, g_pc_print);
+    fprintf(f, "\n");
+    if (g_last_choice[0]) fprintf(f, "last party chat: %s", g_last_choice);
+}
+void (*g_report_game)(FILE* f) = game_info;
