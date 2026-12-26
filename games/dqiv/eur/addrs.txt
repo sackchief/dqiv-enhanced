@@ -41,3 +41,7 @@ fn_player_locked        02029348   # InputControl::isPlayerLock (ARM)
 fn_fade_done            0200bef9   # GlobalFade::isFadeEnd
 fn_go_next              02029414   # InputControl::goNext(phase) (ARM)
 counter_info            020ef9ac   # cmn::g_CommonCounterInfo: +8 day counters (16 bytes, one less each night)
+
+# Voice blips
+msg_sound_cur           0210b37c   # ui_Msg's position in its voice queue
+msg_sound_queue         0210b3d4   # ui_Msg's voice queue (33 bytes; 0x39: automatic)

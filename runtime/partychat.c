@@ -454,3 +454,42 @@ void wrap_field_control(Cpu* c) {
     }
     wrap_field_control_orig(c);
 }
+
+/* ---- voice blips -------------------------------------------------------------------- */
+
+/* ui_MsgAddId(message) adds a line to the message window. Its blips come from a queue the
+ * caller fills; the party chat menu leaves it on "automatic" (0x39), and automatic picks a
+ * voice from the speaker's name (Torneko, Meena...) and is silent for everyone else. The
+ * lines themselves say which voice they want (@c1@ high, @c2@ normal, @c3@ low; put there by
+ * tools/extract_partychat.py), which the game reads and doesn't use. Here a party chat line
+ * on "automatic" gets its own voice, the way scbroede's patcher does it for the USA ROM. */
+static int line_voice(uint32_t id) {
+    VFile* v = vfile(id / 1000 * 1000);
+    if (!v) return 0;
+    const uint8_t* d = g_rom + v->top;
+    uint32_t first, hs, isz; memcpy(&first, d + 8, 4); memcpy(&hs, d + 20, 4); memcpy(&isz, d + 24, 4);
+    if (hs + isz > v->size) return 0;
+    for (uint32_t i = 0; i + 6 <= isz; i += 6) {
+        uint16_t off, len, at; memcpy(&off, d + hs + i, 2); memcpy(&len, d + hs + i + 2, 2); memcpy(&at, d + hs + i + 4, 2);
+        if (first + off != id) continue;
+        uint32_t a = hs + isz + at * 4u;
+        if (a + len > v->size) return 0;
+        for (uint32_t j = a; j + 3 < a + len; j++)
+            if (d[j] == '@' && d[j + 1] == 'c' && d[j + 2] >= '1' && d[j + 2] <= '3' && d[j + 3] == '@') return d[j + 2];
+        return 0;
+    }
+    return 0;
+}
+
+void wrap_msg_add_orig(Cpu* c);
+void wrap_msg_add(Cpu* c) {
+    uint32_t id = c->r[0];
+    if (!g_pc_on || id < 500000 || id > 599999) { wrap_msg_add_orig(c); return; }
+    uint32_t cur = mem_read32(ga_msg_sound_cur), slot = ga_msg_sound_queue + cur;
+    int voice = mem_read8(slot) == 0x39 ? line_voice(id) : 0;
+    if (!voice) { wrap_msg_add_orig(c); return; }
+    mem_write8(slot, (uint8_t)voice);                /* this line only: the game takes it from the queue */
+    wrap_msg_add_orig(c);
+    mem_write8(slot, 0x39);
+    mem_write32(ga_msg_sound_cur, cur);
+}

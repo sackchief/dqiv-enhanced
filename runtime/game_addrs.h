@@ -42,3 +42,5 @@ extern const uint32_t ga_fn_player_locked;
 extern const uint32_t ga_fn_fade_done;
 extern const uint32_t ga_fn_go_next;
 extern const uint32_t ga_counter_info;
+extern const uint32_t ga_msg_sound_cur;
+extern const uint32_t ga_msg_sound_queue;

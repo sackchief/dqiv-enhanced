@@ -16,3 +16,7 @@ main 020610e4 fs_open_file
 # where Y opens the map and X the menu. Watched by runtime/partychat.c: B there starts
 # party chat (the game's own party chat phase, as the Talk command does with no one there).
 main 02029b5c field_control
+
+# ui_MsgAddId(message): adds a line to the message window, with its voice blips from a
+# queue. Watched by runtime/partychat.c: party chat lines get the voice written in them.
+main 02056194 msg_add

@@ -41,6 +41,12 @@ What was found in the European ROM (YIVP), and what `runtime/partychat.c` does w
 
 It only does so when the game would take a button itself: no part changing, no battle starting, the player not locked, no message open, the phase allowed, the fade done. It also checks that the same control ran on the frame before, so the B that closes a menu doesn't start a chat.
 
+## Voice blips
+
+The party chat menu leaves the message window's voice on "automatic" (0x39). `ui_MsgAddId` (main `02056194`) turns automatic into a voice from the speaker's name, but it knows only a few names (Torneko, Meena and Maya's other spellings), so everyone else is silent. The voice a line asks for (`@c1@` to `@c3@`) is read and not used.
+
+`wrap_msg_add` gives a party chat line on automatic its own voice for that one line, by setting the next entry of the voice queue (main `0210b3d4`, its position at `0210b37c`) and setting it back afterwards. scbroede's patcher does the same thing in the USA ROM's code.
+
 ## Text fixes
 
 `tools/extract_partychat.py` puts the mobile text right for the DS, following scbroede's list (github.com/scbroede/dq4-partychat-patcher). It changes:
@@ -88,5 +94,4 @@ They are all in `games/dqiv/eur/addrs.txt` and `wrap.txt`, each found in the cod
 
 Not done yet:
 
-- voice blips: the European game plays none during party chat. The lines now carry the speaker's voice (@c1@ to @c3@), but the game ignores it. scbroede's patcher changes the game's code so that it uses them;
 - a real playthrough.
