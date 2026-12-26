@@ -1,0 +1,30 @@
+# Game addresses the runtime uses (tools/gen_addrs.py makes build/gen/game_addrs.c from this).
+# <name> <address>   Found in this ROM's code; see docs/partychat.md for how each was found.
+
+party_status        020c7b1c   # status::g_Party
+party_item_sack     020c7b38   # g_Party.haveItemSack_
+story_status        020ee1cc   # g_Story: +4 chapter, +8 hero is female
+stage_status        020d08e0   # g_Stage: +0xb4 time of day
+area_flags          020d0fbc   # script flag set 0 (32 words)
+local_flags         020d0f3c   # script flag set 1
+global_flags        020d0ebc   # script flag set 2
+global_dq4          0210bb94   # g_GlobalDQ4
+henge_manager       020efc6c   # g_HengeNoTsue (Staff of Transform)
+
+fn_party_normal_mode    0200ef49   # PartyStatus::setNormalMode (Thumb: odd addresses are Thumb code)
+fn_party_player_mode    0200ef95   # PartyStatus::setPlayerMode
+fn_party_count          0200f5fd   # PartyStatus::getCount
+fn_party_member         0200eced   # PartyStatus::getPlayerStatus(i)
+fn_party_player_index   0200ece1   # PartyStatus::getPlayerIndex(i)
+fn_party_sort_index     0200edf9   # PartyStatus::getSortIndex(playerIndex)
+fn_party_outside        0200ed55   # PartyStatus::isOutsideCarriage(i)
+fn_party_carriage_on    0200edc5   # PartyStatus::isCarriageEnableOnGame
+fn_is_dead              02012d41   # HaveStatusInfo::isDeath
+fn_has_item             02013ffd   # BaseHaveItem::isItem(item)
+fn_random               02080d48   # dssrand::rand(n) (ARM)
+fn_game_part            02058114   # GlobalDQ4 part check (12: in a town) (ARM)
+fn_town_stage           02139668   # (ARM) ov000 TownStageManager::getSingleton
+fn_town_is_rozari       0213a998   # (ARM) ov000 TownStageManager::isRozariStage
+fn_henge_is_monster     02039658   # HengeNoTsueManager::isMonster (ARM)
+fn_party_add            0200ea3d   # PartyStatus::add(member) (party chat tests only)
+fn_party_outside_count  0200f64d   # PartyStatus::getCarriageOutCount

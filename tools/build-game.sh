@@ -19,10 +19,24 @@ echo "== ROM: $VER"
 mkdir -p build
 cmp -s "$ROM" build/dqiv.nds 2>/dev/null || cp "$ROM" build/dqiv.nds
 
+# Party chat: its English lines come from your own Android version's main.obb (OBB=path,
+# or rom/main.obb, or the one BUILD.bat remembered in rom/last-obb.txt). Without it the game
+# builds and plays as the European one ("There's no one there.").
+[ -n "$OBB" ] || for f in rom/*.obb; do [ -f "$f" ] && OBB=$f && break; done
+[ -n "$OBB" ] || { [ -f rom/last-obb.txt ] && OBB=$(head -n1 rom/last-obb.txt | tr -d '\r'); }
+case "$OBB" in [A-Za-z]:\\*|[A-Za-z]:/*) command -v cygpath >/dev/null 2>&1 && OBB=$(cygpath -u "$OBB") ;; esac
+if [ -n "$OBB" ] && [ -f "$OBB" ]; then
+    echo "== Party chat from $OBB"
+    $PY tools/extract_partychat.py "$OBB" build/partychat || { echo "(the party chat stays off)"; rm -rf build/partychat; }
+else
+    echo "== No main.obb: no party chat (see README: Party chat)"
+fi
+
 echo "== Translating the game's code to C"
 $PY tools/extract_rom.py build/dqiv.nds build/extract > build/extract.log
 $PY tools/find_sdk.py build/extract build/sdk > build/sdk.log
-$PY recomp/build.py --extract build/extract --config games/dqiv/$VER/arm9 --out build/gen --hle build/sdk/hle.txt > build/recomp.log
+$PY recomp/build.py --extract build/extract --config games/dqiv/$VER/arm9 --out build/gen --hle build/sdk/hle.txt --wrap games/dqiv/$VER/wrap.txt > build/recomp.log
+$PY tools/gen_addrs.py games/dqiv/$VER/addrs.txt build/gen/game_addrs.c
 cmp -s build/sdk/sdk_config.c build/gen/sdk_config.c 2>/dev/null || cp build/sdk/sdk_config.c build/gen/
 $PY recomp/arm7.py --extract build/extract --out build/gen7 --hle build/sdk/hle7.txt > build/recomp7.log
 
@@ -100,5 +114,6 @@ else
 fi
 cmp -s build/dqiv.nds game/data/dqiv.nds 2>/dev/null || cp build/dqiv.nds game/data/dqiv.nds
 rm -rf game/data/code; cp -r build/extract game/data/code
+rm -rf game/data/partychat; [ -d build/partychat ] && cp -r build/partychat game/data/partychat
 echo
 echo "Built $EXE. Play: run it (saves go to game/dqiv.sav, settings to game/settings.ini)."

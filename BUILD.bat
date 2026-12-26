@@ -21,6 +21,24 @@ echo ROM: "%ROM%"
 if not exist "%~dp0rom" mkdir "%~dp0rom"
 >"%~dp0rom\last-rom.txt" echo %ROM%
 
+rem Party chat: its English lines come from your own Android version's main.obb (README: Party chat).
+set "OBB="
+for %%f in ("%~dp0rom\*.obb") do if not defined OBB set "OBB=%%~ff"
+if defined OBB goto have_obb
+if exist "%~dp0rom\last-obb.txt" set /p OBB=<"%~dp0rom\last-obb.txt"
+if "%OBB%"=="none" goto have_obb
+if defined OBB if exist "%OBB%" goto have_obb
+set "OBB="
+echo For party chat, choose the main.obb of your Android Dragon Quest IV in the window that opens
+echo (Cancel to build without party chat; you won't be asked again: see README)...
+for /f "usebackq delims=" %%i in (`powershell -NoProfile -STA -Command "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Android game data (*.obb)|*.obb'; $d.Title = 'Party chat: choose your Dragon Quest IV main.obb (or Cancel)'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }"`) do set "OBB=%%i"
+if not defined OBB set "OBB=none"
+
+:have_obb
+>"%~dp0rom\last-obb.txt" echo %OBB%
+if "%OBB%"=="none" echo Party chat: off
+if not "%OBB%"=="none" echo Party chat from: "%OBB%"
+
 echo Checking the build tools (the first time can download them)...
 set "MSYSROOT="
 set "MSYSRES=%TEMP%\dqiv-msys2-%RANDOM%.txt"
@@ -33,6 +51,8 @@ if not defined MSYSROOT goto failed
 set MSYSTEM=UCRT64
 set CHERE_INVOKING=1
 set "DQIV_ROM=%ROM%"
+set "OBB=%OBB%"
+if "%OBB%"=="none" set "OBB="
 "%MSYSROOT%\usr\bin\bash.exe" -lc "./tools/build-game.sh \"$(cygpath -u \"$DQIV_ROM\")\""
 if errorlevel 1 goto failed
 echo.

@@ -11,6 +11,7 @@
 uint8_t* g_rom;
 size_t g_rom_size;
 extern unsigned long long g_calls_traced;
+void partychat_init(void);
 
 static void load_rom(const char* path) {
     const uint8_t* shared; size_t n;
@@ -82,6 +83,7 @@ int rt_main(int argc, char** argv) {
         return 2;
     }
     load_rom(argv[1]);
+    partychat_init();                 /* the party chat's lines, if the player's Android data was found (partychat.c) */
     if (argc > 3) g_frame_limit = strtoull(argv[3], NULL, 0);
     if (argc > 4) g_log_level = atoi(argv[4]);
     { void research_init(void); research_init(); }   /* DQIV_COVER: the functions that ran, at exit */

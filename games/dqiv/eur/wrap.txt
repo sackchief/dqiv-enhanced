@@ -1,0 +1,13 @@
+# Functions recompiled as <name>_orig, with the runtime's wrap_<name> around them.
+# <module> <address> <name>   (the runtime's code goes by the name, never the address)
+
+# PartyTalk::setPartyTalkMessage(this): what the party says when you choose Talk
+# with no one in front of you. The Japanese DS game picks a line from the party
+# chat tables here; the European one kept the function but only answers "There's
+# no one there." Watched by runtime/partychat.c, which picks the line again.
+main 02037520 party_talk_message
+
+# FS_OpenFile(file, path) (Nitro SDK): the party chat's message files aren't on
+# the European card; runtime/partychat.c serves them from the player's own
+# Android data (main.obb) when the game asks for data/MESS/<lang>/b05*.mpt.
+main 020610e4 fs_open_file

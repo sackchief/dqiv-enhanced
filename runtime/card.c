@@ -189,6 +189,13 @@ void backup_init(const char* path) {
     if (f) {
         size_t n = fread(g_backup, 1, BACKUP_MAX, f);
         fclose(f);
+        /* Saves from emulators: DeSmuME's .dsv ends with a 122-byte footer, and some tools pad the
+         * 64 KB chip to 512 KB with 0xFF. Use the chip's own size, else the game sees another chip. */
+        if (n > 122 && !memcmp(g_backup + n - 16, "|-DESMUME SAVE-|", 16)) { n -= 122; memset(g_backup + n, 0xFF, 122); }
+        if (n > 64 * 1024) {
+            size_t i = 64 * 1024; while (i < n && g_backup[i] == 0xFF) i++;
+            if (i == n) { fprintf(stderr, "save: %s is %zu bytes, all 0xFF after 64 KB: used as the game's 64 KB chip\n", path, n); n = 64 * 1024; }
+        }
         if (n) { g_backup_size = (uint32_t)n; g_backup_existed = 1; }
         LOG_INFO("save: loaded %zu bytes from %s\n", n, path);
     }

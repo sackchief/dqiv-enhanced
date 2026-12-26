@@ -14,13 +14,28 @@ The first goal is **party chat**, which was cut from the Western DS release, usi
 | Recompiled | 9,490 ARM9 functions (main, ITCM, 38 overlays) and 946 ARM7 functions |
 | Plays | Title screen, New Game, name entry, the prologue, into the hero's village. Saving and loading work (DS save format). |
 | Window | Two screens: stacked, side by side, or one large and one small. Sharp scaling, full screen, keyboard, mouse touch, controller, sound, save states, screenshots, bug reports, menu bar on Windows. |
-| Party chat | Not yet |
+| Party chat | Works (English), with the lines from your own Android `main.obb`. Choose **Talk** with no one in front of you. |
 
 ## Playing on Windows
 
 Double-click **`BUILD.bat`**. It asks for your ROM once, or takes the first `.nds` in a `rom` folder. It builds the game with the same MSYS2 tools as DQIX Enhanced, which it installs if they're missing. Then play **`game\dqiv.exe`**. F1 in the game lists the controls, and `game\settings.ini` keeps your choices.
 
 Controls: X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select, arrows = D-pad, and the mouse on the bottom screen is the stylus. Tab (hold) = fast, P = pause, F2 = layout, F9 = swap screens, F3 = window size, F11 = full screen, Ctrl+F5 / Ctrl+F7 = save / load state, F12 = screenshot, F10 = bug report.
+
+## Saves
+
+The game keeps its save in `game\dqiv.sav`, in the DS format (64 KB). A save from a DS emulator works: copy it there under that name. Saves padded to 512 KB, and DeSmuME's `.dsv`, are read too. A save from the USA version loads in the European game.
+
+## Party chat
+
+In the Japanese DS game, choosing **Talk** with no one in front of you lets you hear what your companions think. The Western release cut it: Talk only says "There's no one there." Here it's back, in the game's own message window, chosen by the game's own rules (the chapter, the place, the story so far, who is walking with you, who you last spoke to, what you just picked up, the time of day).
+
+The European card still has the rules (the chat tables) but not the English lines. Those come from the Android, iOS or Vita version, which you need to own:
+
+- On an Android phone with the game, the file is `Android/obb/com.square_enix.android_googleplay.dq4/main.<number>.com.square_enix.android_googleplay.dq4.obb` (copy it to your PC with a cable).
+- `BUILD.bat` asks for it once (or put it in the `rom` folder). Cancel builds without party chat. To be asked again, delete `rom\last-obb.txt`.
+
+Only the 46 party chat files are copied out of it, into `game\data\partychat`. Never share them. With the game set to French, German, Spanish or Italian the companions still speak English, because the mobile versions have no other European languages.
 
 ## Testing on Windows
 
@@ -64,7 +79,7 @@ These are fixed and settled. New features follow them.
 
 - The DS hardware layer, recompiler and tools come from **DQIX Enhanced** (sackchief), GPL-3.0. Its wireless chip emulation follows melonDS.
 - Function maps are generated with **dsd / ds-decomp** by AetiasHax (MIT).
-- The party chat text fixes will follow **scbroede's dq4-partychat-patcher**.
+- The party chat's English lines are the mobile version's, from your own copy. Their text fixes will follow **scbroede's dq4-partychat-patcher**.
 
 ## Licence
 
