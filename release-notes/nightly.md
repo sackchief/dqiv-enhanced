@@ -1,25 +1,6 @@
-DQIV Enhanced (formerly DQ IV Recomp), part of the Dragon Quest Enhanced series. Work in progress towards the first playable version. Built from your own European DQ IV ROM with BUILD.bat (DQIV Enhanced is European only; USA saves load in it).
+DQIV Enhanced nightly: the newest work towards v0.2, less tested than the stable release. Keep it in its own folder with its own saves. Built from your own European DQ IV ROM (README: Playing on Windows).
 
-- **Battles fixed** (v0.1-nightly9): every battle showed "Slime ×12" and the first Attack crashed the game. Two of the battle's start-up functions were missing from the code map, so they did nothing and the monster list was never set up. Now battles play out normally.
-- Playable from the title screen through New Game and the prologue into the hero's village. Saving and loading work.
-- The window: the two DS screens stacked, side by side, or one large and one small; sharp scaling; full screen; keyboard, mouse touch and controller; sound; save states; screenshots; bug reports; a menu bar.
-- Quick key presses and mouse clicks are no longer missed, and the window opens big enough for 2x with the menu bar.
-- **Party chat is back**: press B while walking about, or choose Talk with no one in front of you. The English lines come from your own Android version's main.obb, which BUILD.bat asks for once (README: Party chat).
-- Party chat's text is put right for the DS when it's copied from main.obb: its dashes, quote marks and line breaks, and five lines that lost their speaker's name (following scbroede's dq4-partychat-patcher). The ten lines that depend on how many days have passed now work.
-- Party chat lines have their speaker's voice blips (high, normal or low), as in the Japanese game. The European game played none.
-- From DQIX Enhanced:
-  - **A setup window** (Install DQIV Enhanced.bat) with shortcuts and an uninstaller.
-  - **Game > Controls**: every key and controller button can be changed (controls.ini).
-  - **Save slots**: up to ten adventures; *Use a save file* puts one from an emulator or a DS in its own slot.
-  - **Reset** (Ctrl+R) and a **volume window**.
-  - **Fast forward as a toggle** (Tab), with a sign in the corner.
-  - The screens shown through OpenGL, with the optional **DS Lite screen** (F6). Without OpenGL 3.3 the plain window is used.
-  - **Updates** from the Help menu (stable or nightly), checked when the game starts.
-  - **Better bug reports**: F10 makes a zip and says where it is. A crash saves a report and says so. Reports hold the party chat's last choice, which data it used and your settings. `tools/replay-report.sh` replays one exactly.
-- **The newest DS Lite screen from DQIX Enhanced**: the pixel grid from macro photographs of a real DS Lite (its stripes from 3x, each window pixel showing the stripes' area inside it), and the test patterns for photos. Screen > DS Lite screen has its colours, the pixel grid, motion blur and four backlight levels.
-- **One screen large: the small screen top left** by default, or any corner (Screen menu, or K). It sits beside the large one, never over it.
-- **Touchscreens**: a finger on the bottom screen is the stylus. (DQ IV hardly uses the touch screen: in the parts played so far it never reads it.)
-- Enhanced mode (sharper 3D) isn't ready for DQ IV yet: the game shows its 3D through display capture, which Enhanced doesn't do at high resolution yet.
-- Keys set in settings.ini in older versions (key_a = ...) are no longer read: use Game > Controls.
-- Saves from emulators load: padded to 512 KB or DeSmuME's .dsv. A USA save works in the European game.
-- Only the start of the game has been played; party chat has been checked with test setups, not yet over a real playthrough.
+**Since v0.1**
+- Nothing new yet: this nightly is the same game as v0.1.
+
+For everything in v0.1, see its release notes. Found a problem? Press F10 in the game and attach the zip to an issue ([how to help test](https://github.com/sackchief/dqiv-enhanced/blob/main/docs/TESTING.md)).
