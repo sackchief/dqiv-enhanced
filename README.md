@@ -55,7 +55,7 @@ Every key and button can be changed in **Game > Controls**, which writes `contro
   - bug reports;
   - *Check for updates*: stable or nightly, installed and built again from your ROM, keeping your saves and settings.
 
-**Graphics:** **Classic** shows every frame as a DS draws it. DQIX Enhanced's **Enhanced** mode, with sharper 3D drawn on the graphics card, isn't ready for DQ IV yet. This game never shows its 3D directly: it copies each 3D picture into video memory first (display capture), and Enhanced has to learn to make those copies at high resolution. Until then the menu shows it greyed out.
+**Graphics:** **Classic** shows every frame as a DS draws it. **Enhanced** (F5) draws the 3D on the graphics card at a higher resolution (Screen > 3D resolution, up to 12x): the towns, the field, battle backgrounds and the world map get clean edges and smooth surfaces, while the characters, monsters, windows and text stay the DS's own pixels. DQ IV never shows its 3D directly: each frame it copies one screen's picture into video memory (display capture) and both screens show those copies, so Enhanced redraws each copy at high resolution and shows it wherever the game shows that copy. Nothing is widened or zoomed. Enhanced is new: if a screen looks wrong in it, press F10.
 
 **Bug reports:** F10 saves a bug report (a zip) in the `reports` folder, and says where. If the game stops by itself, it saves one too. Send the zip with a few words: it replays the moment exactly.
 

@@ -278,6 +278,9 @@ static const char* FS_COMP =
      * without them (u_notext). The letters come from the atlas (8 pixels per DS
      * pixel, mipmapped) and go over the 2D picture, before the 3D is blended in. */
     "uniform int u_hd, u_eng; uniform usampler2D u_slot; uniform sampler2D u_notext; uniform isampler2D u_inst; uniform sampler2D u_atlas;\n"
+    /* display capture (DQ IV): where this screen shows a captured picture (u_capmask),
+     * its copy drawn at the 3D's resolution (u_cap), with this screen's master brightness */
+    "uniform int u_capon, u_capmb; uniform sampler2D u_cap; uniform usampler2D u_capmask;\n"
     "vec3 q5(vec3 c) { return floor(c * 31.0 + 0.5); }\n"
     "void main() {\n"
     "  vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);\n"                  /* row 0 = top line */
@@ -286,6 +289,13 @@ static const char* FS_COMP =
     "  vec2 gdx = dFdx(dsp) * 8.0, gdy = dFdy(dsp) * 8.0;\n"
     "  ivec2 p2 = ivec2(min(vec2(dsx, uv.y * 192.0), vec2(255.0, 191.0)));\n"
     "  bool side = u_wide != 0 && (dsx < 0.0 || dsx >= 256.0);\n"
+    "  if (u_capon != 0 && !side && texelFetch(u_capmask, p2, 0).r != 0u) {\n"
+    "    ivec2 cs = textureSize(u_cap, 0);\n"
+    "    vec3 cc = texelFetch(u_cap, min(ivec2(v_uv * vec2(cs)), cs - 1), 0).rgb;\n"
+    "    int cm = u_capmb >> 5; float cf = float(u_capmb & 31) / 16.0;\n"
+    "    if (cm == 1) cc = cc + (1.0 - cc) * cf; else if (cm == 2) cc = cc - cc * cf;\n"
+    "    o_color = vec4(cc, 1.0); return;\n"
+    "  }\n"
     "  bool gone = false;\n"                      /* this pixel's 2D moved away: the 3D shows here */
     "  if (u_wide != 0 && u_shift > 0) {\n"
     "    int ox = int(floor(dsx)), y = p2.y;\n"
@@ -812,6 +822,11 @@ static int g_wide_shown = -1;                                  /* the screen com
 static float g_half_w = 128.0f;                                /* the frame being drawn: half its width (DS pixels) */
 
 static GLuint tex_col[2], tex_c2, tex_info;                   /* 2D inputs (per engine color; engine A extras) */
+/* Display capture at high resolution (DQ IV): each VRAM bank A-D's last capture drawn
+ * at the 3D's resolution (before master brightness), and the DS's own copy of it */
+static GLuint cap_tex[4], cap_fbo[4], tex_capcol, tex_capmask[2];
+static int cap_w, cap_h, cap_valid[4];
+static uint16_t cap_lo[4][256 * 192];
 static GLuint tex_tx_notext[2], tex_tx_slot[2], tex_tx_inst, tex_atlas;   /* HD text */
 static uint8_t g_atlas_made[TXG_NCELLS];
 static GLuint final_fbo, final_tex;                            /* both screens, stacked, at scale */
@@ -1195,6 +1210,15 @@ static void make_fbs(void) {
     p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, final_tex, 0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     g_fb_latest = g_fb_shown = -1;
+    cap_w = 256 * g_scale; cap_h = 192 * g_scale;
+    for (int i = 0; i < 4; i++) {
+        cap_tex[i] = new_tex(GL_RGBA8, cap_w, cap_h, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+        p_glGenFramebuffers(1, &cap_fbo[i]);
+        p_glBindFramebuffer(GL_FRAMEBUFFER, cap_fbo[i]);
+        p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cap_tex[i], 0);
+        cap_valid[i] = 0;
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 static void free_fbs(void) {
@@ -1204,6 +1228,7 @@ static void free_fbs(void) {
         p_glDeleteTextures(4, t); p_glDeleteFramebuffers(2, b);
     }
     p_glDeleteTextures(1, &final_tex); p_glDeleteFramebuffers(1, &final_fbo);
+    p_glDeleteTextures(4, cap_tex); p_glDeleteFramebuffers(4, cap_fbo);
     if (held_tex) { p_glDeleteTextures(1, &held_tex); p_glDeleteFramebuffers(1, &held_fbo); held_tex = held_fbo = 0; held_w = held_h = 0; }
 }
 
@@ -1270,6 +1295,8 @@ int gl_render_init(int scale) {
     tex_info = new_tex(GL_RGBA8UI, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
     tex_move = new_tex(GL_R8UI, 32, 24, GL_RED_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
     tex_layer = new_tex(GL_R8UI, 256, 192, GL_RED_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
+    tex_capcol = new_tex(GL_RGBA8, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+    for (int i = 0; i < 2; i++) tex_capmask[i] = new_tex(GL_R8UI, 256, 192, GL_RED_INTEGER, GL_UNSIGNED_BYTE, GL_NEAREST);
     for (int i = 0; i < 2; i++) {
         tex_tx_notext[i] = new_tex(GL_RGBA8, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         tex_tx_slot[i] = new_tex(GL_RGBA16UI, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, GL_NEAREST);
@@ -1903,8 +1930,89 @@ static int ui_classify(void) {
     return g_ui_shift_now;
 }
 
+/* ---- display capture at high resolution (see g_cap_hi in gpu2d.c) */
+extern int g_cap_hi, g_cap_hi_lines, g_cap_hi_has3d;
+extern uint32_t g_cap_col[256 * 192];
+extern uint16_t g_cap_lo[256 * 192];
+extern uint8_t g_io[];
+uint32_t gpu2d_shown_pixel(uint16_t c, uint16_t mb);
+int g_gl_cap_stats[2];                                         /* each screen: its pixels shown from a sharp copy (tests) */
+/* Where does engine eng show a captured picture? Its pixels that are exactly what that
+ * bank's last capture looks like on a screen with this engine's master brightness.
+ * Returns the bank (mask filled: 1 = from the capture), or -1. */
+static int cap_find(int eng, uint8_t* mask) {
+    uint16_t mb; memcpy(&mb, &g_io[eng ? 0x106C : 0x6C], 2);
+    const uint32_t* out = g_engine_out[eng];
+    int best = -1, bestn = 0;
+    for (int b = 0; b < 4; b++) {
+        if (!cap_valid[b]) continue;
+        int n = 0;
+        for (int i = 0; i < 256 * 192; i += 7) {   /* a quick sample first */
+            uint32_t o = out[i] & 0xFFFFFF; uint16_t c = cap_lo[b][i];
+            if (o == gpu2d_shown_pixel(c, mb) || o == gpu2d_shown_pixel(c & 0x7FFF, mb)) n++;
+        }
+        if (n > bestn) { bestn = n; best = b; }
+    }
+    if (best < 0 || bestn < (256 * 192 / 7) / 4) return -1;      /* (less than a quarter: not showing it) */
+    int n = 0;
+    for (int i = 0; i < 256 * 192; i++) {
+        uint32_t o = out[i] & 0xFFFFFF; uint16_t c = cap_lo[best][i];
+        mask[i] = o == gpu2d_shown_pixel(c, mb) || o == gpu2d_shown_pixel(c & 0x7FFF, mb);
+        n += mask[i];
+    }
+    g_gl_cap_stats[eng] = n;
+    return best;
+}
+
+/* After the screens: this frame's capture drawn at high resolution into its bank's copy. */
+static void cap_redo(void) {
+    if (!g_cap_hi) return;
+    int b = g_cap_hi - 1;
+    cap_valid[b] = 0;
+    if (g_cap_hi_lines != 192) return;                         /* (not every line worked out: the DS's copy only) */
+    int has3d = g_cap_hi_has3d && g_fb_shown >= 0 && g_fb[g_fb_shown].valid;
+    upload_rgb(tex_capcol, g_cap_col);
+    if (has3d) {
+        upload_rgb(tex_c2, g_comp_c2);
+        p_glBindTexture(GL_TEXTURE_2D, tex_info);
+        p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, g_comp_info);
+    }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, cap_fbo[b]);
+    p_glViewport(0, 0, cap_w, cap_h);
+    p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_BLEND);
+    p_glUseProgram(prog_comp);
+    p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_capon"), 0);
+    p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_wide"), 0);
+    p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_shift"), 0);
+    p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_hd"), 0);
+    p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_has3d"), has3d);
+    p_glUniform4f(p_glGetUniformLocation(prog_comp, "u_rect"), -1.0f, -1.0f, 2.0f, 2.0f);
+    p_glUniform4f(p_glGetUniformLocation(prog_comp, "u_uv"), 0, 0, 1, 1);
+    p_glActiveTexture(GL_TEXTURE0); p_glBindTexture(GL_TEXTURE_2D, tex_capcol);
+    p_glActiveTexture(GL_TEXTURE1); p_glBindTexture(GL_TEXTURE_2D, tex_c2);
+    p_glActiveTexture(GL_TEXTURE2); p_glBindTexture(GL_TEXTURE_2D, tex_info);
+    p_glActiveTexture(GL_TEXTURE3); p_glBindTexture(GL_TEXTURE_2D, has3d ? g_fb[g_fb_shown].post : white_tex);
+    p_glBindVertexArray(vao_quad);
+    p_glDrawArrays(GL_TRIANGLES, 0, 6);
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    memcpy(cap_lo[b], g_cap_lo, sizeof cap_lo[b]);
+    cap_valid[b] = 1;
+}
+
 void gl_compose(int a_on_top, int lcd_on) {
     int hd[2] = { hd_upload(0), hd_upload(1) };
+    int capb[2] = { -1, -1 };
+    {   static uint8_t mask[256 * 192];
+        for (int eng = 0; eng < 2; eng++) {
+            g_gl_cap_stats[eng] = 0;
+            capb[eng] = cap_find(eng, mask);
+            if (capb[eng] >= 0) {
+                p_glBindTexture(GL_TEXTURE_2D, tex_capmask[eng]);
+                p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RED_INTEGER, GL_UNSIGNED_BYTE, mask);
+            }
+        }
+    }
     upload_rgb(tex_col[0], g_engine_out[0]);
     upload_rgb(tex_col[1], g_engine_out[1]);
     int has3d = g_comp_has3d && g_fb_shown >= 0 && g_fb[g_fb_shown].valid;
@@ -1918,7 +2026,7 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_BLEND);
     p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT);
     g_wide_shown = -1;
-    if (!lcd_on) { g_ui_bg2d = 0; g_ui_area = 0; p_glBindFramebuffer(GL_FRAMEBUFFER, 0); return; }   /* (screens off: no menu screen either) */
+    if (!lcd_on) { g_ui_bg2d = 0; g_ui_area = 0; p_glBindFramebuffer(GL_FRAMEBUFFER, 0); cap_redo(); return; }   /* (screens off: no menu screen either) */
     float W = (float)(256 + 2 * g_wside);
     p_glUseProgram(prog_comp);
     p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_col"), 0);
@@ -1950,6 +2058,9 @@ void gl_compose(int a_on_top, int lcd_on) {
     p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_inst"), 6);
     p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_atlas"), 7);
     GLint loc_hd = p_glGetUniformLocation(prog_comp, "u_hd"), loc_eng = p_glGetUniformLocation(prog_comp, "u_eng");
+    GLint loc_capon = p_glGetUniformLocation(prog_comp, "u_capon"), loc_capmb = p_glGetUniformLocation(prog_comp, "u_capmb");
+    p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_cap"), 10);
+    p_glUniform1i(p_glGetUniformLocation(prog_comp, "u_capmask"), 11);
     p_glActiveTexture(GL_TEXTURE6); p_glBindTexture(GL_TEXTURE_2D, tex_tx_inst);
     p_glActiveTexture(GL_TEXTURE7); p_glBindTexture(GL_TEXTURE_2D, tex_atlas);
     p_glBindVertexArray(vao_quad);
@@ -1963,6 +2074,13 @@ void gl_compose(int a_on_top, int lcd_on) {
         p_glActiveTexture(GL_TEXTURE5); p_glBindTexture(GL_TEXTURE_2D, tex_tx_slot[eng]);
         p_glUniform1i(loc_hd, hd[eng]); p_glUniform1i(loc_eng, eng);
         p_glUniform1i(loc_has3d, eng == 0 && has3d);
+        p_glUniform1i(loc_capon, capb[eng] >= 0);
+        if (capb[eng] >= 0) {
+            uint16_t mb; memcpy(&mb, &g_io[eng ? 0x106C : 0x6C], 2);
+            p_glUniform1i(loc_capmb, (int)((((mb >> 14) & 3) << 5) | ((mb & 31) > 16 ? 16 : (mb & 31))));
+            p_glActiveTexture(GL_TEXTURE10); p_glBindTexture(GL_TEXTURE_2D, cap_tex[capb[eng]]);
+            p_glActiveTexture(GL_TEXTURE11); p_glBindTexture(GL_TEXTURE_2D, tex_capmask[eng]);
+        }
         int wide = eng == 0 && has3d && g_wside > 0;                 /* the 3D screen, widened; the other in the middle */
         p_glUniform1i(loc_wide, wide);
         if (wide) g_wide_shown = top ? 0 : 1;
@@ -1972,6 +2090,7 @@ void gl_compose(int a_on_top, int lcd_on) {
     }
     p_glActiveTexture(GL_TEXTURE0);
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    cap_redo();
 }
 
 /* Motion blur buffer: mix this frame into what the LCD shows (linear light). */

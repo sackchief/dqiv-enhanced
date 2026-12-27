@@ -297,6 +297,7 @@ static void screenshot(void) {
     time_t t = time(NULL); struct tm* tm = localtime(&t);
     if (g_gl && !g_classic) {                    /* Enhanced: the picture at the 3D's resolution, as a PNG */
         char path[128]; strftime(path, sizeof path, "screenshots/dqiv-%Y%m%d-%H%M%S.png", tm);
+        if (getenv("DQIV_SHOT_AT")) snprintf(path, sizeof path, "screenshots/f%06llu.png", (unsigned long long)g_frame);
         int w, h; uint8_t* rgb = gl_read_full(&w, &h);
         int stbi_write_png(char const* filename, int w, int h, int comp, const void* data, int stride_in_bytes);
         if (rgb && stbi_write_png(path, w, h, 3, rgb, w * 3)) message("screenshot: %s", path); else message("screenshot failed");
@@ -304,6 +305,7 @@ static void screenshot(void) {
         return;
     }
     char path[128]; strftime(path, sizeof path, "screenshots/dqiv-%Y%m%d-%H%M%S.bmp", tm);
+    if (getenv("DQIV_SHOT_AT")) snprintf(path, sizeof path, "screenshots/f%06llu.bmp", (unsigned long long)g_frame);
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 256, 384, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!s) return;
     memcpy(s->pixels, g_screen[0], sizeof g_screen[0]);
@@ -381,12 +383,12 @@ static void about(void) {
  * only Classic exists (shown with SDL's renderer). The screens' layout is the same in both:
  * nothing is merged, widened or zoomed; only the 3D gets sharper.
  *
- * DQ IV: Enhanced isn't offered yet. The game never shows its 3D directly: each frame it draws
- * the 3D, copies the picture into video memory (display capture) and both screens show those
- * copies. DQIX's renderer sharpens 3D that is shown directly, so here it would show nothing;
- * Enhanced needs the capture made at the 3D's resolution too (docs/STATE.md). Until then
- * k_enhanced_ready stays 0 and the game is Classic, through OpenGL (for the DS Lite screen). */
-static const int k_enhanced_ready = 0;
+ * DQ IV never shows its 3D directly: each frame engine A draws one screen's 3D and 2D, display
+ * capture copies the picture into VRAM bank C or D, and the screens show those copies (30 times
+ * a second each). Enhanced draws each copy again at the 3D's resolution and shows it wherever a
+ * screen shows that copy (gpu2d.c g_cap_hi, gl_render.c cap_find / cap_redo, v0.2). The 2D
+ * (sprites, windows, text) stays the DS's pixels. */
+static const int k_enhanced_ready = 1;
 static const int k_res_steps[] = { 0, 2, 3, 4, 6, 8, 12 };              /* 0: automatic (as sharp as the window shows it) */
 static void apply_mode(void) {
     if (!g_gl || !k_enhanced_ready) g_classic = 1;
@@ -1029,9 +1031,12 @@ void frontend_init(int argc, char** argv) {
 }
 
 void frontend_frame(void) {
-    {   /* tests: DQIV_SHOT_AT=frame takes a screenshot then (Enhanced: at the 3D's resolution) */
-        static long long at = -2; if (at == -2) { const char* e = getenv("DQIV_SHOT_AT"); at = e ? atoll(e) : -1; }
-        if (at >= 0 && (long long)g_frame == at) {
+    {   /* tests: DQIV_SHOT_AT=frame[,frame...] takes screenshots then (Enhanced: at the 3D's resolution),
+         * named screenshots/fNNNNNN.png (.bmp in Classic) */
+        const char* e = getenv("DQIV_SHOT_AT");
+        char key[32], buf[4096];
+        snprintf(key, sizeof key, ",%llu,", (unsigned long long)g_frame);
+        if (e && (snprintf(buf, sizeof buf, ",%s,", e), strstr(buf, key))) {
             screenshot();
             g_shot_window = g_gl;                         /* ...and the window as shown (window.png, at the next picture) */
         }

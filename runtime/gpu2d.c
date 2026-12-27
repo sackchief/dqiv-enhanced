@@ -510,14 +510,34 @@ uint8_t g_comp_layer[256 * 192];         /* GL mode, engine A: the layer on top 
 static int g_cap_active;
 extern uint32_t g_3d_line32[256];
 extern int g_3d_present;
+/* Enhanced (GL) mode, for games that show their 3D only through display capture
+ * (DQ IV: engine A draws a screen's 3D and 2D, captures it into VRAM bank C or D,
+ * and the screens show those copies). While such a capture is made, engine A's
+ * picture is also worked out for the GPU (g_cap_col with g_comp_info / g_comp_c2,
+ * as when engine A shows its 3D directly), so gl_render.c can draw the copy at the
+ * 3D's resolution; g_cap_lo is the copy itself (the DS's 15-bit pixels), to tell
+ * later where a screen shows it. The DS's own copy is made as in Classic. */
+int g_cap_hi;                      /* this frame: a capture the GPU can redo (0 none, else its bank + 1) */
+int g_cap_hi_lines, g_cap_hi_has3d;
+uint32_t g_cap_col[256 * 192];
+uint16_t g_cap_lo[256 * 192];
 
 static void capture_start(void) {
     uint32_t cnt; memcpy(&cnt, &g_io[0x64], 4);
     g_cap_active = 0;
+    g_cap_hi = 0; g_cap_hi_lines = 0; g_cap_hi_has3d = 0;
     if (!(cnt & 0x80000000u)) return;
     int bank = (cnt >> 16) & 3;
     if ((vram_bank_cnt(bank) & 0x87) != 0x80) return;               /* destination must be mapped to the LCDC */
     g_cap_active = 1;
+    {   /* the whole 2D+3D picture, 256x192, into the start of the bank, source A only (or blended 16:0) */
+        int mode = (cnt >> 29) & 3, eva = cnt & 0x1F, evb = (cnt >> 8) & 0x1F;
+        if (g_comp_gl && !(cnt & (1u << 24)) && ((cnt >> 20) & 3) == 3 && ((cnt >> 18) & 3) == 0
+            && (mode == 0 || (mode >= 2 && eva >= 16 && evb == 0))) {
+            g_cap_hi = bank + 1;
+            extern void gpu3d_capture_needs_3d(void); gpu3d_capture_needs_3d();   /* the DS's own copy has its 3D (drawn on the CPU too) */
+        }
+    }
     if ((cnt & (1u << 24)) && ((cnt >> 29) & 3) != 1) { extern void gpu3d_capture_needs_3d(void); gpu3d_capture_needs_3d(); }   /* the 3D alone: drawn on the CPU too */
     { static int lg = -1; if (lg < 0) lg = getenv("DQIV_CAPLOG") != NULL;
       extern uint64_t g_frame; if (lg) fprintf(stderr, "capture f%llu cnt %08x\n", (unsigned long long)g_frame, cnt); }
@@ -565,6 +585,7 @@ static void capture_line(int y, const uint32_t* line6) {
             out = (uint16_t)(r | (g << 5) | (bl << 10) | (ad << 15));
         }
         memcpy(dvram + (((daddr + (uint32_t)x) & 0xFFFF) * 2), &out, 2);
+        if (g_cap_hi) g_cap_lo[y * 256 + x] = out;
     }
 }
 
@@ -604,8 +625,23 @@ static void render_engine_line(int eng, int y) {
             dst[x] = to_rgb6(master_bright(to6(c & 0x7FFF), mb));
         }
     } else if (!composed) for (int x = 0; x < 256; x++) dst[x] = to_rgb6(master_bright(line6[x], mb));
+    if (capture && g_cap_hi) {                                      /* Enhanced: the same picture worked out for the GPU (see g_cap_hi) */
+        if (dmode != 1 && composed) {
+            static uint32_t line6b[256];
+            int keep = g_comp_has3d;
+            g_comp_has3d = 0;
+            compose_line(e, eng, y, disp, line6b, &g_cap_col[y * 256], 0);   /* (before master brightness, like the capture) */
+            if (g_comp_has3d) g_cap_hi_has3d = 1;
+            g_comp_has3d = keep;
+            g_cap_hi_lines++;
+        }
+    }
     if (capture) capture_line(y, line6);
 }
+
+/* A VRAM pixel as a screen shows it (6-bit colour, master brightness): for
+ * gl_render.c, to tell where a screen shows a captured picture. */
+uint32_t gpu2d_shown_pixel(uint16_t c, uint16_t mb) { return to_rgb6(master_bright(to6(c), mb)); }
 
 /* Compose one line of BG/OBJ layers (6-bit, before master brightness) into
  * line6; when dst is given, also write the displayed pixels (and the GPU
@@ -934,6 +970,16 @@ void gpu_frame_start(void) {
         e->obj_mos_y = 0; e->obj_mos_line = 0;
     }
     capture_start();
+    {   static int lg = -1; if (lg < 0) lg = getenv("DQIV_DISPLOG") != NULL;
+        if (lg) {   /* how the game shows its screens this frame (Enhanced mode research) */
+            extern uint64_t g_frame; uint32_t da, db, cap; uint16_t pow, bga[4], bgb[4];
+            memcpy(&da, &g_io[0], 4); memcpy(&db, &g_io[0x1000], 4); memcpy(&cap, &g_io[0x64], 4); memcpy(&pow, &g_io[0x304], 2);
+            for (int i = 0; i < 4; i++) { memcpy(&bga[i], &g_io[8 + 2 * i], 2); memcpy(&bgb[i], &g_io[0x1008 + 2 * i], 2); }
+            fprintf(stderr, "disp f%llu pow %04x A %08x B %08x cap %08x vram %02x %02x %02x %02x bgA %04x %04x %04x %04x bgB %04x %04x %04x %04x\n",
+                (unsigned long long)g_frame, pow, da, db, cap, vram_bank_cnt(0), vram_bank_cnt(1), vram_bank_cnt(2), vram_bank_cnt(3),
+                bga[0], bga[1], bga[2], bga[3], bgb[0], bgb[1], bgb[2], bgb[3]);
+        }
+    }
 }
 
 /* Per-line register updates before drawing (mosaic line latch, the affine
