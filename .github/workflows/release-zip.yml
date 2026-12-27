@@ -1,0 +1,29 @@
+# When a release is published on GitHub (stable or the nightly): attach the
+# download players use, DQIV-Enhanced-<version>.zip (tools/make-release.py:
+# the project as committed, unzipping to a DQIV-Enhanced folder with
+# "Install DQIV Enhanced.bat" and START HERE.txt at the top; no ROM, no game
+# code, no programs). Players build the game from their own ROM.
+#
+# upload-to-github.bat makes the nightly release again on every upload, so
+# the nightly's zip is always the newest main.
+name: Release zip
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  zip:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Make the zip
+        run: python3 tools/make-release.py out
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls out/*/DQIV-Enhanced-*.zip
+          gh release upload "${{ github.event.release.tag_name }}" out/*/DQIV-Enhanced-*.zip --clobber

@@ -46,7 +46,14 @@ echo == Signing in to GitHub
 "%GH%" auth status -h github.com >nul 2>&1
 if errorlevel 1 (
   echo A browser window will open: copy the one-time code shown here into it and approve.
-  "%GH%" auth login -h github.com -p https -w || goto fail
+  "%GH%" auth login -h github.com -p https -w -s workflow || goto fail
+)
+rem pushing .github\workflows (the release zip) needs the "workflow" permission: ask for it once if the sign-in lacks it
+"%GH%" auth status -h github.com 2>&1 | findstr /i /c:"workflow" >nul
+if errorlevel 1 (
+  echo GitHub needs one more permission ^(workflow: to upload the job that attaches the download zip to each release^).
+  echo A browser window will open: copy the one-time code shown here into it and approve.
+  "%GH%" auth refresh -h github.com -s workflow || goto fail
 )
 "%GH%" auth setup-git -h github.com || goto fail
 
