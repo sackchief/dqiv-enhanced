@@ -5,11 +5,18 @@
 # code, no programs). Players build the game from their own ROM.
 #
 # upload-to-github.bat makes the nightly release again on every upload, so
-# the nightly's zip is always the newest main.
+# the nightly's zip is always the newest main. A release that already existed
+# before this job (or lost its zip) gets one by running it by hand: the upload
+# does that when the stable release has no zip (gh workflow run, tag=<version>).
 name: Release zip
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag (e.g. v0.1)
+        required: true
 permissions:
   contents: write
 jobs:
@@ -18,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
       - name: Make the zip
         run: python3 tools/make-release.py out
       - name: Attach it to the release
@@ -26,4 +33,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls out/*/DQIV-Enhanced-*.zip
-          gh release upload "${{ github.event.release.tag_name }}" out/*/DQIV-Enhanced-*.zip --clobber
+          gh release upload "${{ github.event.release.tag_name || inputs.tag }}" out/*/DQIV-Enhanced-*.zip --clobber -R "${{ github.repository }}"

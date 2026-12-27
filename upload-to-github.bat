@@ -104,6 +104,12 @@ if errorlevel 1 (
 ) else (
   "%GH%" release edit "%SV%" -R %OWNER%/%REPO% --latest --title "%SV% (stable)" --notes-file release-notes.tmp || goto fail
 )
+rem its download zip is made on GitHub when the release is created; one that existed before (or lost it) gets it made now
+"%GH%" release view "%SV%" -R %OWNER%/%REPO% --json assets -q ".assets[].name" 2>nul | findstr /i /c:"DQIV-Enhanced-" >nul
+if errorlevel 1 (
+  echo    stable: asking GitHub to make its download zip ^(it appears under Assets in a minute or two^)
+  "%GH%" workflow run release-zip.yml -R %OWNER%/%REPO% --ref main -f tag=%SV% || echo    Could not start it: on GitHub, Actions, Release zip, Run workflow, tag %SV%.
+)
 echo    stable: %SV%
 :nightly
 rem nightly: one pre-release on the tag "nightly", moved to the newest main each time
