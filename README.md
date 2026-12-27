@@ -1,6 +1,8 @@
 # DQIV Enhanced
 
-**Dragon Quest IV: Chapters of the Chosen (Nintendo DS), as a native PC game.** Part of the **Dragon Quest Enhanced** series, with [DQIX Enhanced](https://github.com/sackchief/dqix-enhanced).
+**Dragon Quest IV: Chapters of the Chosen (Nintendo DS), as a native PC game, with party chat back in English.** Part of the **[Dragon Quest Enhanced](https://github.com/sackchief/dragon-quest-enhanced)** series, with [DQIX Enhanced](https://github.com/sackchief/dqix-enhanced).
+
+**[Download](https://github.com/sackchief/dqiv-enhanced/releases)** · [Help test it](docs/TESTING.md) · [Report a bug](https://github.com/sackchief/dqiv-enhanced/issues/new?template=bug_report.md)
 
 The game's ARM9 and ARM7 machine code is statically recompiled into C. It runs on a DS hardware layer taken from DQIX Enhanced.
 
@@ -14,13 +16,17 @@ Its first feature is **party chat**, which was cut from the Western DS release. 
 |---|---|
 | ROM versions | European only (`YIVP`, sha1 `a9842d8d…`), by choice: its five languages and party chat are what the project is built around. USA saves load in it. |
 | Recompiled | 9,490 ARM9 functions (main, ITCM, 38 overlays) and 946 ARM7 functions |
-| Plays | Title screen, New Game, name entry, the prologue, into the hero's village. Saving and loading work (DS save format). |
+| Plays | From the title screen into chapter 5 and 6 on a real save: towns, the field, battles, party chat, saving and loading (DS save format). Not everything has been played yet: [help test it](docs/TESTING.md). |
 | Window | Two screens: stacked, side by side, or one large and one small. Sharp scaling, full screen, keyboard, mouse touch, controller, sound, save states, screenshots, bug reports, menu bar on Windows. |
 | Party chat | Works (English), with the lines from your own Android `main.obb`. Press **B** while walking about, or choose **Talk** with no one in front of you. |
 
 ## Playing on Windows
 
-Double-click **`Install DQIV Enhanced.bat`**. A window walks you through it: choose your ROM, where to put the game and which shortcuts to make. Then it builds the game and offers to play. It also adds an uninstaller to Windows' list of apps.
+You need your own European DQ IV ROM, Windows 10 or 11 (64-bit), about 4 GB of free space and the internet the first time. For party chat, also the `main.obb` of your own Android DQ IV (see [Party chat](#party-chat)).
+
+1. Download the latest **stable** release from the **[Releases page](https://github.com/sackchief/dqiv-enhanced/releases)** (*Source code (zip)*) and unzip it. The **Nightly** release there is the newest work, less tested.
+2. Double-click **`Install DQIV Enhanced.bat`**. A window walks you through it: choose your ROM, your main.obb (or skip it), where to put the game and which shortcuts to make. Then it builds the game (10-20 minutes the first time) and offers to play. It also adds an uninstaller to Windows' list of apps.
+3. Next time, start it from the desktop or the Start menu. Updates come from inside the game: Help > Check for updates.
 
 **`BUILD.bat`** does the same without the window. It asks for your ROM once, or takes the first `.nds` in a `rom` folder. Both build with the same MSYS2 tools as DQIX Enhanced, which they install if they're missing. Then play **`game\dqiv.exe`**.
 
@@ -64,7 +70,7 @@ In the Japanese DS game, choosing **Talk** with no one in front of you lets you 
 The European card still has the rules (the chat tables) but not the English lines. Those come from the Android, iOS or Vita version, which you need to own:
 
 - On an Android phone with the game, the file is `Android/obb/com.square_enix.android_googleplay.dq4/main.<number>.com.square_enix.android_googleplay.dq4.obb` (copy it to your PC with a cable).
-- `BUILD.bat` asks for it once (or put it in the `rom` folder). Cancel builds without party chat. To be asked again, delete `rom\last-obb.txt`.
+- The setup window or `BUILD.bat` asks for it once (or put it in the `rom` folder). Cancel builds without party chat. To be asked again, delete `rom\last-obb.txt`.
 
 Only the 46 party chat files are copied out of it, into `game\data\partychat`. Never share them. With the game set to French, German, Spanish or Italian the companions still speak English, because the mobile versions have no other European languages.
 
@@ -85,7 +91,11 @@ You need Python 3, GCC and make. The build checks that the ROM is a clean dump o
 
 ## Versions
 
-`main` is the nightly (`v0.1-nightly1` now) and `stable` will hold the first playable version. The rules, as in DQIX Enhanced, are in `docs/STATE.md`.
+`stable` holds the version to play a main save on (`v0.1`, the first). `main` is the nightly, the newest work (`v0.2-nightly1` onwards). Both are on the [Releases page](https://github.com/sackchief/dqiv-enhanced/releases). The rules, as in DQIX Enhanced, are in `docs/STATE.md`.
+
+## Helping
+
+Play it and press F10 when something goes wrong: [docs/TESTING.md](docs/TESTING.md) says what's most useful to try. For code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How it works
 
@@ -110,7 +120,7 @@ These are fixed and settled. New features follow them.
 
 - The DS hardware layer, recompiler and tools come from **DQIX Enhanced** (sackchief), GPL-3.0. Its wireless chip emulation follows melonDS.
 - Function maps are generated with **dsd / ds-decomp** by AetiasHax (MIT).
-- The party chat's English lines are the mobile version's, from your own copy. Their text fixes will follow **scbroede's dq4-partychat-patcher**.
+- The party chat's English lines are the mobile version's, from your own copy. Their text fixes follow **scbroede's dq4-partychat-patcher** (reimplemented, not copied).
 
 ## Licence
 

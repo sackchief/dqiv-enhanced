@@ -27,6 +27,13 @@ Current version: **v0.1-nightly1** (branch `main`). There is no stable version y
 
 The README's design rules are fixed: two DS screens, never merged; the game's own camera with no zoom; the original look by default; and party chat in the game's own message window.
 
+## Releases
+
+- **v0.1** (2026-12-27): the first stable release, branch `stable`. `main` went on as `v0.2-nightly1`.
+- The repo is `sackchief/dqiv-enhanced`. The series page is `sackchief/dragon-quest-enhanced` (its own folder and upload script).
+- `upload-to-github.bat` asks before making a private repo public, and sets the description, website and topics.
+- Help from others: testing first (docs/TESTING.md, the bug report template), code under CONTRIBUTING.md.
+
 ## Next
 
 1. The window: your DQIX SDL frontend with its screen layouts, controls, sound, settings.ini and crash log: done (v0.1-nightly2/3).

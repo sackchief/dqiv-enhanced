@@ -4,6 +4,7 @@ rem   - installs Git for Windows and the GitHub command line tool if needed (win
 rem   - rebuilds this folder's history from history.bundle (anonymous: dqiv-recomp)
 rem   - asks you to sign in to GitHub in your browser (first time only)
 rem   - creates the repo (private) if it doesn't exist, then uploads main, stable (once there is one) and the version tags
+rem   - while the repo is private, asks whether to make it public (nothing changes unless you say Y)
 rem Only what is in the history is uploaded: no ROM, no game files, no saves, no settings.
 rem Run it again after an update to upload the new history.
 setlocal
@@ -56,6 +57,9 @@ if errorlevel 1 (
   echo Creating it as PRIVATE ^(make it public on GitHub when you're ready^)...
   "%GH%" repo create %OWNER%/%REPO% --private || goto fail
 )
+
+rem the repo's description, website (the series page) and topics, shown on its GitHub page
+"%GH%" repo edit %OWNER%/%REPO% --description "Dragon Quest IV (DS) as a native PC game, with party chat back in English. Built from your own European ROM. Part of the Dragon Quest Enhanced series." --homepage "https://github.com/%OWNER%/dragon-quest-enhanced" --add-topic dragon-quest --add-topic nintendo-ds --add-topic static-recompilation --add-topic pc-port --enable-wiki=false >nul 2>&1
 
 echo.
 echo == Uploading
@@ -110,9 +114,23 @@ echo    nightly: %NV%
 del release-notes.tmp >nul 2>&1
 
 echo.
+echo == Who can see it
+set "VIS="
+for /f "usebackq delims=" %%v in (`gh repo view %OWNER%/%REPO% --json visibility -q .visibility`) do set "VIS=%%v"
+if /i "%VIS%"=="PUBLIC" ( echo    public: anyone can see and download it & goto visdone )
+echo    private: only you and the people you add can see it.
+echo    Public means anyone can see the code and download the releases (the code only: no ROM, no game files).
+choice /c YN /n /m "   Make %OWNER%/%REPO% public now? [Y/N] "
+if errorlevel 2 ( echo    It stays private. Run this again to make it public later. & goto visdone )
+"%GH%" repo edit %OWNER%/%REPO% --visibility public --accept-visibility-change-consequences || goto fail
+set "VIS=PUBLIC"
+echo    It is public now.
+:visdone
+
+echo.
 echo Done: https://github.com/%OWNER%/%REPO%
 echo Releases: https://github.com/%OWNER%/%REPO%/releases
-echo To let a friend in: on that page, Settings, Collaborators, Add people.
+if /i not "%VIS%"=="PUBLIC" echo To let a friend in while it's private: on that page, Settings, Collaborators, Add people.
 pause
 exit /b 0
 :unpast

@@ -1,0 +1,28 @@
+DQIV Enhanced - Dragon Quest IV for PC
+======================================
+
+This turns YOUR OWN European Dragon Quest IV ROM (dumped from your cartridge)
+into a PC version of the game, with party chat back in English. No game files
+are included.
+
+1. Double-click "Install DQIV Enhanced.bat". A window walks you through it:
+   - your ROM (.nds, or a .zip with it inside; the European version),
+   - for party chat: the main.obb of your own Android Dragon Quest IV (optional),
+   - where to put the game (Documents by default) and shortcuts.
+   The first time it installs free build tools (MSYS2) and takes 10-20 minutes.
+   It needs Windows 10/11 (64-bit), about 4 GB free space and the internet once.
+2. Press "Play now" at the end. Later, use the desktop or Start menu shortcut.
+
+Without the window: put your ROM (and main.obb) in the "rom" folder,
+double-click BUILD.bat, then play game\dqiv.exe.
+
+Controls: arrows = D-pad, X = A, Z = B (party chat while walking), S = X, A = Y,
+Q/W = L/R, Enter = START, Right Shift = SELECT, mouse = touch screen,
+Tab = fast forward (on/off). Controllers work too. Everything else is in the
+menu bar at the top of the window, and every key can be changed there.
+
+If something goes wrong, press F10 in the game: it saves a bug report (a .zip
+in the "reports" folder). Open an issue on GitHub and attach it:
+https://github.com/sackchief/dqiv-enhanced/issues
+
+Please don't share the "game", "build" or "rom" folders: they contain the game.

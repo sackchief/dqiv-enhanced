@@ -1,5 +1,5 @@
 ﻿# Dragon Quest IV for PC - setup.
-# A window that walks through everything: choose your ROM, where to install,
+# A window that walks through everything: choose your ROM, the main.obb for party chat, where to install,
 # shortcuts, then it builds the game and offers to play. Started by
 # "Install Dragon Quest IV.bat" in the project folder. Runs on the PowerShell
 # that comes with Windows 10 and 11 (5.1).
@@ -45,6 +45,19 @@ function Test-RomCode([string]$code) {
         'YIVE' { return @{ Ok = $true; Warn = $true; Text = "Dragon Quest IV (USA). DQIV Enhanced is made for the European version (English, French, German, Spanish, Italian): this one won't build. A USA save works in the European game." } }
         default { return @{ Ok = $true; Warn = $true; Text = "This doesn't look like the European Dragon Quest IV (game code '$code'). It will most likely not build." } }
     }
+}
+
+# Is this the Android main.obb with the party chat lines? Returns @{ Ok; Text }.
+# The .obb is a zip; party chat needs its assets/msg/en/b05*.mpt files.
+function Test-Obb([string]$Path) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @{ Ok = $false; Text = 'Choose the main.obb file, or Skip to play without party chat.' } }
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $z = [IO.Compression.ZipFile]::OpenRead($Path)
+        try { $n = @($z.Entries | Where-Object { $_.FullName -match '^assets/msg/en/b05\d+\.mpt$' }).Count } finally { $z.Dispose() }
+    } catch { return @{ Ok = $false; Text = "This isn't the game's main.obb (it can't be opened as one): $($_.Exception.Message)" } }
+    if ($n -lt 40) { return @{ Ok = $false; Text = "This file doesn't have Dragon Quest IV's party chat lines in it. It should be the main.<number>.com.square_enix.android_googleplay.dq4.obb of the Android version." } }
+    return @{ Ok = $true; Text = "Dragon Quest IV's party chat lines are in it ($n files). Only those are copied out; the file stays where it is." }
 }
 
 function Get-DefaultFolder { return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) $FolderName) }
@@ -125,6 +138,15 @@ function Copy-Rom([string]$Rom, [string]$Dest) {
         return
     }
     if ([IO.Path]::GetFullPath($Rom) -ne [IO.Path]::GetFullPath($target)) { Copy-Item -LiteralPath $Rom -Destination $target -Force }
+}
+
+# BUILD.bat reads rom\last-obb.txt for party chat ("none": build without it and don't ask).
+function Set-Obb([string]$Obb, [string]$Dest) {
+    $romDir = Join-Path $Dest 'rom'
+    New-Item -ItemType Directory -Force -Path $romDir | Out-Null
+    $v = 'none'
+    if ($Obb) { $v = [IO.Path]::GetFullPath($Obb) }
+    [IO.File]::WriteAllText((Join-Path $romDir 'last-obb.txt'), $v + "`r`n", [Text.Encoding]::Default)
 }
 
 function Unblock-Everything([string]$Dest) {
@@ -253,20 +275,21 @@ function New-Label([string]$Text, [int]$Y, [int]$H, [switch]$Bold) {
     $body.Controls.Add($l); return $l
 }
 
-$state = @{ Page = 0; Rom = ''; RomOk = $false; Folder = (Get-DefaultFolder); Desktop = $true; StartMenu = $true; Proc = $null; LogPath = ''; Finished = $false }
+$state = @{ Page = 0; Rom = ''; RomOk = $false; Obb = ''; ObbOk = $false; Folder = (Get-DefaultFolder); Desktop = $true; StartMenu = $true; Proc = $null; LogPath = ''; Finished = $false }
 
 # ---- pages
 function Show-Welcome {
     $title.Text = "Welcome to $AppName for PC"
     $subtitle.Text = 'This setup turns your own copy of the game into a PC game.'
     [void](New-Label ("You'll need:`n" +
-        "  - a copy (ROM, a .nds file) of your own Dragon Quest IV cartridge (the European version for now)`n" +
+        "  - a copy (ROM, a .nds file) of your own European Dragon Quest IV cartridge`n" +
+        "  - for party chat: the main.obb of your own Android Dragon Quest IV (optional)`n" +
         "  - an internet connection, and about 4 GB of free space`n" +
         "  - 10 to 20 minutes the first time (the build tools are installed once)") 0 (S 100))
     [void](New-Label ("What happens: you choose your ROM and where to put the game, then setup downloads free build " +
         "tools (MSYS2) and builds the game from your ROM, right here on your PC. Nothing from the game is downloaded: " +
-        "everything comes from your own cartridge.") (S 110) (S 80))
-    [void](New-Label "Windows may ask for permission to install the build tools: choose Yes." (S 200) (S 40))
+        "everything comes from your own cartridge.") (S 125) (S 80))
+    [void](New-Label "Windows may ask for permission to install the build tools: choose Yes." (S 210) (S 40))
     $btnBack.Enabled = $false; $btnNext.Text = 'Next >'; $btnNext.Enabled = $true
 }
 
@@ -298,6 +321,38 @@ function Show-Rom {
     [void](New-Label "Only a ROM you made from your own cartridge. It's copied into the game's folder, so updates can rebuild the game later." (S 170) (S 50))
     $btnBack.Enabled = $true; $btnNext.Text = 'Next >'; $btnNext.Enabled = $state.RomOk
     if ($state.Rom) { & $check $state.Rom }
+}
+
+function Show-Obb {
+    $title.Text = 'Party chat (optional)'
+    $subtitle.Text = "Your companions' party chat lines come from the Android version of Dragon Quest IV, if you own it."
+    [void](New-Label 'main.obb file:' 0 (S 24) -Bold)
+    $box = New-Object System.Windows.Forms.TextBox; $box.SetBounds(0, (S 28), (S 480), (S 26)); $box.ReadOnly = $true; $box.Text = $state.Obb
+    $body.Controls.Add($box)
+    $browse = New-Object System.Windows.Forms.Button; $browse.Text = 'Browse...'; $browse.SetBounds((S 490), (S 26), (S 110), (S 30))
+    $body.Controls.Add($browse)
+    $status = New-Label '' (S 70) (S 60)
+    $check = {
+        param($path)
+        $state.Obb = $path; $box.Text = $path
+        $status.ForeColor = 'Black'; $status.Text = 'Checking the file...'; $form.Refresh()
+        $r = Test-Obb $path
+        $state.ObbOk = $r.Ok
+        $status.Text = $r.Text
+        if ($r.Ok) { $status.ForeColor = [System.Drawing.Color]::DarkGreen; $btnNext.Text = 'Next >' } else { $status.ForeColor = [System.Drawing.Color]::DarkRed; $btnNext.Text = 'Skip >' }
+    }.GetNewClosure()
+    $browse.Add_Click({
+        $d = New-Object System.Windows.Forms.OpenFileDialog
+        $d.Filter = 'Android game data (*.obb)|*.obb|All files (*.*)|*.*'; $d.Title = 'Choose your Dragon Quest IV main.obb'
+        if ($d.ShowDialog($form) -eq 'OK') { & $check $d.FileName }
+    }.GetNewClosure())
+    $script:dropCheck = $check
+    [void](New-Label ("On an Android phone with the game it is in Android\obb\com.square_enix.android_googleplay.dq4 " +
+        "(copy it to your PC with a cable). Without it the game plays normally, but Talk with no one in front of you only says " +
+        """There's no one there."" You can add it later: put it in the game's rom folder and run BUILD.bat.") (S 140) (S 90))
+    $btnBack.Enabled = $true; $btnNext.Enabled = $true
+    if ($state.ObbOk) { $btnNext.Text = 'Next >' } else { $btnNext.Text = 'Skip >' }
+    if ($state.Obb) { & $check $state.Obb }
 }
 
 function Show-Folder {
@@ -387,6 +442,9 @@ function Start-Install {
     try {
         Copy-Project $dest
         Copy-Rom $state.Rom $dest
+        $obb = ''
+        if ($state.ObbOk) { $obb = $state.Obb }
+        Set-Obb $obb $dest
         Unblock-Everything $dest
     } catch {
         Set-Step 0 -Failed
@@ -436,7 +494,7 @@ function Update-Install {
             $state.Finished = $true
             Set-Step 5
             $bar.Style = 'Continuous'; $bar.Value = 100
-            Show-Page 5
+            Show-Page 6
         } else {
             Set-Step $p.Step -Failed
             Show-Failed "The build stopped. The details below say why; the whole log is in $($state.LogPath)."
@@ -476,18 +534,18 @@ function Show-Done {
 function Show-Page([int]$Page) {
     $state.Page = $Page
     $body.Controls.Clear()
-    switch ($Page) { 0 { Show-Welcome } 1 { Show-Rom } 2 { Show-Folder } 3 { Show-Shortcuts } 4 { Show-Install } 5 { Show-Done } }
+    switch ($Page) { 0 { Show-Welcome } 1 { Show-Rom } 2 { Show-Obb } 3 { Show-Folder } 4 { Show-Shortcuts } 5 { Show-Install } 6 { Show-Done } }
 }
 
-$btnBack.Add_Click({ if ($state.Page -gt 0 -and $state.Page -le 3) { Show-Page ($state.Page - 1) } })
+$btnBack.Add_Click({ if ($state.Page -gt 0 -and $state.Page -le 4) { Show-Page ($state.Page - 1) } })
 $btnNext.Add_Click({
-    if ($state.Page -eq 5) {
+    if ($state.Page -eq 6) {
         $game = Join-Path $state.Folder 'game'
         Start-Process -FilePath (Join-Path $game 'dqiv.exe') -WorkingDirectory $game
         $form.Close(); return
     }
-    if ($state.Page -eq 4 -and $state.Failed) { $state.Failed = $false; $btnCancel.Text = 'Cancel'; Show-Page 4; return }
-    if ($state.Page -lt 4) { Show-Page ($state.Page + 1) }
+    if ($state.Page -eq 5 -and $state.Failed) { $state.Failed = $false; $btnCancel.Text = 'Cancel'; Show-Page 5; return }
+    if ($state.Page -lt 5) { Show-Page ($state.Page + 1) }
 })
 $btnCancel.Add_Click({ $form.Close() })
 $form.Add_FormClosing({
@@ -499,7 +557,7 @@ $form.Add_FormClosing({
     }
 })
 $form.AllowDrop = $true
-$form.Add_DragEnter({ param($s, $e) if ($state.Page -eq 1 -and $e.Data.GetDataPresent([Windows.Forms.DataFormats]::FileDrop)) { $e.Effect = 'Copy' } })
+$form.Add_DragEnter({ param($s, $e) if (($state.Page -eq 1 -or $state.Page -eq 2) -and $e.Data.GetDataPresent([Windows.Forms.DataFormats]::FileDrop)) { $e.Effect = 'Copy' } })
 $form.Add_DragDrop({ param($s, $e) $f = $e.Data.GetData([Windows.Forms.DataFormats]::FileDrop); if ($f -and $script:dropCheck) { & $script:dropCheck $f[0] } })
 
 Show-Page 0

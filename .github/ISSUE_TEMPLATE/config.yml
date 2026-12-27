@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to help test
+    url: https://github.com/sackchief/dqiv-enhanced/blob/main/docs/TESTING.md
+    about: What to play, and how to send a useful bug report.
+  - name: The Dragon Quest Enhanced series
+    url: https://github.com/sackchief/dragon-quest-enhanced
+    about: DQIV Enhanced, DQIX Enhanced and what comes next.
