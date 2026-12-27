@@ -4,3 +4,11 @@
 *.ps1 text eol=crlf
 # not in the download players get (release zips, GitHub zips)
 tests/ export-ignore
+# for the maintainer and contributors only, so not in the players' download either
+upload-to-github.bat export-ignore
+setup-history.bat export-ignore
+TEST.bat export-ignore
+CONTRIBUTING.md export-ignore
+.github/ export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
