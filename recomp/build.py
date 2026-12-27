@@ -719,6 +719,18 @@ def main():
                 rc.stats["interpreted_functions"] += 1
                 fn.interpreted = True
                 continue
+            if not fn.size:
+                # A function the map knows only by its start (size 0): translating nothing would make
+                # every call to it silently do nothing (the battle's monster list was never set up,
+                # v0.1-nightly8). Interpret it instead, and say so: the map should get its size.
+                code[(fn.module.name, fn.addr)] = (f"/* {fn.name}: size unknown in the function map: interpreted */\n"
+                                                   f"void interp_stub(Cpu* c, uint32_t addr);\n"
+                                                   f"void {fn.cname}(Cpu* c) {{ interp_stub(c, {h(fn.addr | fn.thumb)}); }}")
+                rc.stats["interpreted_functions"] += 1
+                rc.stats["functions_without_size"] = rc.stats.get("functions_without_size", 0) + 1
+                print(f"warning: {fn.module.name} {fn.name} has no size in the function map: interpreted", file=sys.stderr)
+                fn.interpreted = True
+                continue
             if (fn.module.name, fn.addr) in hle:
                 name = hle[(fn.module.name, fn.addr)]
                 if name:      # the runtime's hle_<name>, whatever the address is in this ROM

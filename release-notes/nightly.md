@@ -1,5 +1,6 @@
 DQIV Enhanced (formerly DQ IV Recomp), part of the Dragon Quest Enhanced series. Work in progress towards the first playable version. Built from your own European DQ IV ROM with BUILD.bat (DQIV Enhanced is European only; USA saves load in it).
 
+- **Battles fixed** (v0.1-nightly9): every battle showed "Slime ×12" and the first Attack crashed the game. Two of the battle's start-up functions were missing from the code map, so they did nothing and the monster list was never set up. Now battles play out normally.
 - Playable from the title screen through New Game and the prologue into the hero's village. Saving and loading work.
 - The window: the two DS screens stacked, side by side, or one large and one small; sharp scaling; full screen; keyboard, mouse touch and controller; sound; save states; screenshots; bug reports; a menu bar.
 - Quick key presses and mouse clicks are no longer missed, and the window opens big enough for 2x with the menu bar.
