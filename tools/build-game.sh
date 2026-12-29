@@ -107,6 +107,21 @@ RC
     mk -j"$JOBS" -f build.mk OS=Windows_NT FRONTEND=sdl OUT=game/dqiv.exe SDL_CFLAGS="$(sdl2-config --cflags)" SDL_LIBS="-lSDL2" \
          RES="$RES" LDFLAGS="-static-libgcc -Wl,--stack,67108864"
     cp /ucrt64/bin/SDL2.dll game/
+    # MSYS2's SDL2 is now sdl2-compat: SDL2.dll loads SDL3.dll when the game starts, and
+    # SDL3.dll needs DLLs of its own (libiconv-2.dll). Without them next to the game it stops
+    # with "failed loading SDL3 library" (0xc0000142) on PCs that don't have MSYS2's folder
+    # in PATH. So every DLL they use from /ucrt64/bin goes to game/ too (as in DQIX Enhanced).
+    [ -f /ucrt64/bin/SDL3.dll ] || pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-sdl3 >/dev/null 2>&1 || true
+    for f in /ucrt64/bin/SDL2.dll /ucrt64/bin/SDL3.dll; do
+        [ -f "$f" ] || continue
+        cp "$f" game/
+        for d in $(ldd "$f" 2>/dev/null | grep -io '/ucrt64/bin/[^ ]*\.dll'); do cp "$d" game/; done
+    done
+    [ -f /ucrt64/bin/libiconv-2.dll ] && cp /ucrt64/bin/libiconv-2.dll game/ || true
+    if grep -aq "SDL3" game/SDL2.dll 2>/dev/null && [ ! -f game/SDL3.dll ]; then
+        echo "!! SDL2.dll here needs SDL3.dll, which couldn't be installed. In the MSYS2 UCRT64 window:"
+        echo "   pacman -S mingw-w64-ucrt-x86_64-sdl3     then run BUILD.bat again."
+    fi
     EXE=game/dqiv.exe
 else
     mk -j"$JOBS" -f build.mk FRONTEND=sdl OUT=game/dqiv SDL_CFLAGS="$(sdl2-config --cflags)" SDL_LIBS="$(sdl2-config --libs)"

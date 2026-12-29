@@ -6,14 +6,15 @@
 
 /* "v27" -> 27, 0, 9999; "v34.2" -> 34, 2, 9999; "v27-nightly9" -> 27, 0, 9
  * (the number after the dot counts too: before v34.2, v34.1 and v34.2 were the same) */
+/* vMAJOR.MINOR[.PATCH][-nightlyN]: a fix to a stable version is vX.Y.Z (v0.1.1) */
 static long long version_key(const char* v) {
-    int major = 0, minor = 0, nightly = 9999;
+    int major = 0, minor = 0, patch = 0, nightly = 9999;
     if (!v || (v[0] != 'v' && v[0] != 'V')) return -1;
     char* end; major = (int)strtol(v + 1, &end, 10);
-    if (*end == '.') minor = atoi(end + 1);
+    if (*end == '.') { minor = (int)strtol(end + 1, &end, 10); if (*end == '.') patch = atoi(end + 1); }
     const char* n = strstr(v, "nightly");
     if (n) nightly = atoi(n + 7);
-    return ((long long)major * 1000 + minor) * 100000 + nightly;
+    return (((long long)major * 1000 + minor) * 100 + patch) * 100000 + nightly;
 }
 int update_newer(const char* a, const char* b) { return version_key(a) > version_key(b); }
 
