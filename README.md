@@ -24,7 +24,7 @@ Its first feature is **party chat**, which was cut from the Western DS release. 
 
 You need your own European DQ IV ROM, Windows 10 or 11 (64-bit), about 4 GB of free space and the internet the first time. For party chat, also the `main.obb` of your own Android DQ IV (see [Party chat](#party-chat)).
 
-1. On the **[Releases page](https://github.com/sackchief/dqiv-enhanced/releases)**, download **`DQIV-Enhanced-v0.1.zip`** from the latest stable release (under *Assets*) and unzip it. The **Nightly** release there has the newest work, less tested.
+1. On the **[Releases page](https://github.com/sackchief/dqiv-enhanced/releases)**, download **`DQIV-Enhanced-<version>.zip`** from the latest stable release (under *Assets*, e.g. `DQIV-Enhanced-v0.1.1.zip`) and unzip it. The **Nightly** release there has the newest work, less tested.
 2. Double-click **`Install DQIV Enhanced.bat`**. A window walks you through it: choose your ROM, your main.obb (or skip it), where to put the game and which shortcuts to make. Then it builds the game (10-20 minutes the first time) and offers to play. It also adds an uninstaller to Windows' list of apps.
 3. Next time, start it from the desktop or the Start menu. Updates come from inside the game: Help > Check for updates.
 
